@@ -46,7 +46,7 @@ export async function GET(
   _req: Request,
   context: { params: Promise<{ id: string }> }
 ) {
-  const auth = await requireApiAuth(["admin", "super_admin", "teacher"]);
+  const auth = await requireApiAuth(["admin", "super_admin", "department_head", "teacher"]);
   if ("error" in auth) return auth.error;
 
   const { id } = await context.params;
@@ -112,7 +112,7 @@ export async function PATCH(
   req: Request,
   context: { params: Promise<{ id: string }> }
 ) {
-  const auth = await requireApiAuth(["admin", "super_admin"]);
+  const auth = await requireApiAuth(["admin", "super_admin", "department_head"]);
   if ("error" in auth) return auth.error;
 
   const { id } = await context.params;

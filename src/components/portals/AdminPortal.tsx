@@ -85,7 +85,10 @@ export function AdminPortal({
   const [enrollStudentId, setEnrollStudentId] = useState("");
   const [enrollClassId, setEnrollClassId] = useState("");
   const [tableCounts, setTableCounts] = useState<Array<{ table: string; count: number }>>([]);
+  const [databaseStatus, setDatabaseStatus] = useState<{ mode: string; isPersistentRemote: boolean } | null>(null);
   const [settingsForm, setSettingsForm] = useState<Record<string, string>>({});
+  const isDepartmentHead = user.role === "department_head";
+  const canManageUsers = user.role === "admin" || user.role === "super_admin";
 
   // Modals
   const [userOpen, setUserOpen] = useState(false);
@@ -155,6 +158,7 @@ export function AdminPortal({
       if (sRes && sRes.ok) {
         const sJson = await sRes.json();
         setTableCounts(sJson.tableCounts || []);
+        setDatabaseStatus(sJson.databaseStatus || null);
       }
     } catch {
       setError("Network error while loading dashboard data. Please retry.");
@@ -365,16 +369,24 @@ export function AdminPortal({
             : lang === "ar"
               ? "لوحة المدير العام"
               : "Super Admin Dashboard"
-          : lang === "ur"
-            ? "ایڈمن ڈیش بورڈ"
-            : lang === "ar"
-              ? "لوحة المدير"
-              : "Admin Dashboard")
+          : isDepartmentHead
+            ? lang === "ur"
+              ? "شعبہ جات سربراہ ڈیش بورڈ"
+              : lang === "ar"
+                ? "لوحة رئيس القسم"
+                : "Department Head Dashboard"
+            : lang === "ur"
+              ? "ایڈمن ڈیش بورڈ"
+              : lang === "ar"
+                ? "لوحة المدير"
+                : "Admin Dashboard")
       }
       subtitle={
         isSuperAdmin
           ? "Executive governance, RBAC, audit logs & institution configuration"
-          : "Admissions, users, academic batches & announcements"
+          : isDepartmentHead
+            ? "Academic oversight, courses, curriculum, admissions review & announcements"
+            : "Admissions, users, academic batches & announcements"
       }
     >
       {error ? (
@@ -389,6 +401,32 @@ export function AdminPortal({
         <div className="py-16 text-center text-sm text-[#53665e]">{t("loading")}</div>
       ) : (
         <div className="space-y-6">
+          {isSuperAdmin && databaseStatus && !databaseStatus.isPersistentRemote && databaseStatus.mode === "vercel_tmp_ephemeral" && (
+            <div className="rounded-2xl border border-amber-300 bg-amber-50 p-4 sm:p-5 text-amber-950 shadow-sm">
+              <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                <div className="space-y-1">
+                  <p className="text-sm font-bold flex items-center gap-2">
+                    <Database className="h-4 w-4 text-amber-700 shrink-0" />
+                    Database Persistence Warning — Ephemeral Vercel /tmp Mode Active
+                  </p>
+                  <p className="text-xs leading-relaxed text-amber-900">
+                    Newly created Student, Teacher, Parent, and other accounts will NOT persist across Vercel serverless instances until a remote database is connected.
+                    Add <code className="px-1.5 py-0.5 rounded bg-amber-100 font-mono text-[11px]">TURSO_DATABASE_URL</code>,{" "}
+                    <code className="px-1.5 py-0.5 rounded bg-amber-100 font-mono text-[11px]">TURSO_AUTH_TOKEN</code>, and{" "}
+                    <code className="px-1.5 py-0.5 rounded bg-amber-100 font-mono text-[11px]">AUTH_SECRET</code> in Vercel Project Settings → Environment Variables, then click <strong>Redeploy</strong>.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setTab("backup")}
+                  className="btn-outline !py-1.5 !px-3 !text-xs shrink-0 !border-amber-400 !text-amber-950 hover:!bg-amber-100"
+                >
+                  View DB Health
+                </button>
+              </div>
+            </div>
+          )}
+
           {tab === "overview" && (
             <>
               <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
@@ -556,7 +594,7 @@ export function AdminPortal({
                                       </button>
                                     </>
                                   )}
-                                  {st === "APPROVED" && !a.linked_user_id && (
+                                  {canManageUsers && st === "APPROVED" && !a.linked_user_id && (
                                     <button type="button" onClick={() => decideAdmission(Number(a.id), "CREATE_ACCOUNT")} className="btn-gold !py-1 !px-2.5 !text-xs">
                                       Create/Link Account
                                     </button>
@@ -578,95 +616,103 @@ export function AdminPortal({
 
           {tab === "users" && (
             <div className="space-y-4">
-              <div className="grid lg:grid-cols-2 gap-4">
-                <form
-                  onSubmit={async (e) => {
-                    e.preventDefault();
-                    if (!linkParentId || !linkStudentId) return;
-                    const res = await fetch("/api/admin/users", {
-                      method: "PATCH",
-                      headers: { "Content-Type": "application/json" },
-                      body: JSON.stringify({ action: "link_parent", parentId: Number(linkParentId), studentId: Number(linkStudentId) }),
-                    });
-                    if (res.ok) {
-                      toast("Parent linked to student!", "success");
-                      setLinkParentId("");
-                      setLinkStudentId("");
-                      load();
-                    } else {
-                      toast("Could not link parent.", "error");
-                    }
-                  }}
-                  className="card-elevated p-4 flex flex-wrap items-end gap-2"
-                >
-                  <div className="flex-1 min-w-[130px]">
-                    <label className="block text-[11px] font-bold text-[#0b3d2e] mb-1">Link Parent</label>
-                    <select required className="input-field !py-1.5 !text-xs" value={linkParentId} onChange={(e) => setLinkParentId(e.target.value)}>
-                      <option value="">Select parent...</option>
-                      {data.users.filter((u) => u.role === "parent").map((p) => (
-                        <option key={String(p.id)} value={String(p.id)}>{String(p.full_name)}</option>
-                      ))}
-                    </select>
-                  </div>
-                  <div className="flex-1 min-w-[130px]">
-                    <label className="block text-[11px] font-bold text-[#0b3d2e] mb-1">To Student</label>
-                    <select required className="input-field !py-1.5 !text-xs" value={linkStudentId} onChange={(e) => setLinkStudentId(e.target.value)}>
-                      <option value="">Select student...</option>
-                      {data.users.filter((u) => u.role === "student").map((s) => (
-                        <option key={String(s.id)} value={String(s.id)}>{String(s.full_name)}</option>
-                      ))}
-                    </select>
-                  </div>
-                  <button type="submit" className="btn-outline !py-1.5 !px-3 !text-xs">Link Child</button>
-                </form>
+              {canManageUsers ? (
+                <>
+                  <div className="grid lg:grid-cols-2 gap-4">
+                    <form
+                      onSubmit={async (e) => {
+                        e.preventDefault();
+                        if (!linkParentId || !linkStudentId) return;
+                        const res = await fetch("/api/admin/users", {
+                          method: "PATCH",
+                          headers: { "Content-Type": "application/json" },
+                          body: JSON.stringify({ action: "link_parent", parentId: Number(linkParentId), studentId: Number(linkStudentId) }),
+                        });
+                        if (res.ok) {
+                          toast("Parent linked to student!", "success");
+                          setLinkParentId("");
+                          setLinkStudentId("");
+                          load();
+                        } else {
+                          toast("Could not link parent.", "error");
+                        }
+                      }}
+                      className="card-elevated p-4 flex flex-wrap items-end gap-2"
+                    >
+                      <div className="flex-1 min-w-[130px]">
+                        <label className="block text-[11px] font-bold text-[#0b3d2e] mb-1">Link Parent</label>
+                        <select required className="input-field !py-1.5 !text-xs" value={linkParentId} onChange={(e) => setLinkParentId(e.target.value)}>
+                          <option value="">Select parent...</option>
+                          {data.users.filter((u) => u.role === "parent").map((p) => (
+                            <option key={String(p.id)} value={String(p.id)}>{String(p.full_name)}</option>
+                          ))}
+                        </select>
+                      </div>
+                      <div className="flex-1 min-w-[130px]">
+                        <label className="block text-[11px] font-bold text-[#0b3d2e] mb-1">To Student</label>
+                        <select required className="input-field !py-1.5 !text-xs" value={linkStudentId} onChange={(e) => setLinkStudentId(e.target.value)}>
+                          <option value="">Select student...</option>
+                          {data.users.filter((u) => u.role === "student").map((s) => (
+                            <option key={String(s.id)} value={String(s.id)}>{String(s.full_name)}</option>
+                          ))}
+                        </select>
+                      </div>
+                      <button type="submit" className="btn-outline !py-1.5 !px-3 !text-xs">Link Child</button>
+                    </form>
 
-                <form
-                  onSubmit={async (e) => {
-                    e.preventDefault();
-                    if (!enrollStudentId || !enrollClassId) return;
-                    const res = await fetch("/api/admin/users", {
-                      method: "PATCH",
-                      headers: { "Content-Type": "application/json" },
-                      body: JSON.stringify({ action: "enroll_student", studentId: Number(enrollStudentId), classId: Number(enrollClassId) }),
-                    });
-                    if (res.ok) {
-                      toast("Student assigned to class!", "success");
-                      setEnrollStudentId("");
-                      setEnrollClassId("");
-                      load();
-                    } else {
-                      toast("Could not enroll student.", "error");
-                    }
-                  }}
-                  className="card-elevated p-4 flex flex-wrap items-end gap-2"
-                >
-                  <div className="flex-1 min-w-[130px]">
-                    <label className="block text-[11px] font-bold text-[#0b3d2e] mb-1">Assign Student</label>
-                    <select required className="input-field !py-1.5 !text-xs" value={enrollStudentId} onChange={(e) => setEnrollStudentId(e.target.value)}>
-                      <option value="">Select student...</option>
-                      {data.users.filter((u) => u.role === "student").map((s) => (
-                        <option key={String(s.id)} value={String(s.id)}>{String(s.full_name)}</option>
-                      ))}
-                    </select>
+                    <form
+                      onSubmit={async (e) => {
+                        e.preventDefault();
+                        if (!enrollStudentId || !enrollClassId) return;
+                        const res = await fetch("/api/admin/users", {
+                          method: "PATCH",
+                          headers: { "Content-Type": "application/json" },
+                          body: JSON.stringify({ action: "enroll_student", studentId: Number(enrollStudentId), classId: Number(enrollClassId) }),
+                        });
+                        if (res.ok) {
+                          toast("Student assigned to class!", "success");
+                          setEnrollStudentId("");
+                          setEnrollClassId("");
+                          load();
+                        } else {
+                          toast("Could not enroll student.", "error");
+                        }
+                      }}
+                      className="card-elevated p-4 flex flex-wrap items-end gap-2"
+                    >
+                      <div className="flex-1 min-w-[130px]">
+                        <label className="block text-[11px] font-bold text-[#0b3d2e] mb-1">Assign Student</label>
+                        <select required className="input-field !py-1.5 !text-xs" value={enrollStudentId} onChange={(e) => setEnrollStudentId(e.target.value)}>
+                          <option value="">Select student...</option>
+                          {data.users.filter((u) => u.role === "student").map((s) => (
+                            <option key={String(s.id)} value={String(s.id)}>{String(s.full_name)}</option>
+                          ))}
+                        </select>
+                      </div>
+                      <div className="flex-1 min-w-[130px]">
+                        <label className="block text-[11px] font-bold text-[#0b3d2e] mb-1">To Class Batch</label>
+                        <select required className="input-field !py-1.5 !text-xs" value={enrollClassId} onChange={(e) => setEnrollClassId(e.target.value)}>
+                          <option value="">Select class...</option>
+                          {data.classes.map((c) => (
+                            <option key={String(c.id)} value={String(c.id)}>{String(c.name)}</option>
+                          ))}
+                        </select>
+                      </div>
+                      <button type="submit" className="btn-outline !py-1.5 !px-3 !text-xs">Enroll</button>
+                    </form>
                   </div>
-                  <div className="flex-1 min-w-[130px]">
-                    <label className="block text-[11px] font-bold text-[#0b3d2e] mb-1">To Class Batch</label>
-                    <select required className="input-field !py-1.5 !text-xs" value={enrollClassId} onChange={(e) => setEnrollClassId(e.target.value)}>
-                      <option value="">Select class...</option>
-                      {data.classes.map((c) => (
-                        <option key={String(c.id)} value={String(c.id)}>{String(c.name)}</option>
-                      ))}
-                    </select>
+                  <div className="flex justify-end">
+                    <button type="button" onClick={() => setUserOpen(true)} className="btn-primary !py-2 !text-xs">
+                      <Plus className="h-3.5 w-3.5" />
+                      <span>Add User Account</span>
+                    </button>
                   </div>
-                  <button type="submit" className="btn-outline !py-1.5 !px-3 !text-xs">Enroll</button>
-                </form>
-              </div>
-              <div className="flex justify-end">
-                <button type="button" onClick={() => setUserOpen(true)} className="btn-primary !py-2 !text-xs">
-                  <Plus className="h-3.5 w-3.5" />
-                  <span>Add User Account</span>
-                </button>
-              </div>
+                </>
+              ) : (
+                <div className="rounded-xl border border-[#dde5e1] bg-[#f4f7f5] px-4 py-3 text-xs text-[#42554d]">
+                  Academic Directory (read-only view). Account creation and status changes are managed by Admin / Super Admin.
+                </div>
+              )}
               <div className="card-elevated overflow-hidden">
                 <div className="overflow-x-auto">
                   <table className="w-full text-sm">
@@ -677,7 +723,7 @@ export function AdminPortal({
                         <th className="px-4 py-3 text-start">Role</th>
                         <th className="px-4 py-3 text-start">Country</th>
                         <th className="px-4 py-3 text-start">{t("status")}</th>
-                        <th className="px-4 py-3 text-end">{t("actions")}</th>
+                        {canManageUsers && <th className="px-4 py-3 text-end">{t("actions")}</th>}
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[#eef3f0]">
@@ -688,17 +734,19 @@ export function AdminPortal({
                           <td className="px-4 py-3"><span className="px-2 py-0.5 rounded-md text-xs font-semibold bg-[#e7f3ee] text-[#0b3d2e] capitalize">{String(u.role).replace("_", " ")}</span></td>
                           <td className="px-4 py-3 text-xs">{String(u.country || "—")}</td>
                           <td className="px-4 py-3"><StatusBadge status={u.is_active ? "active" : "inactive"} /></td>
-                          <td className="px-4 py-3 text-end">
-                            {Number(u.id) !== user.id && (
-                              <button
-                                type="button"
-                                onClick={() => toggleActive(Number(u.id), Boolean(u.is_active))}
-                                className="btn-outline !py-1 !px-2.5 !text-xs"
-                              >
-                                {u.is_active ? "Deactivate" : "Activate"}
-                              </button>
-                            )}
-                          </td>
+                          {canManageUsers && (
+                            <td className="px-4 py-3 text-end">
+                              {Number(u.id) !== user.id && (
+                                <button
+                                  type="button"
+                                  onClick={() => toggleActive(Number(u.id), Boolean(u.is_active))}
+                                  className="btn-outline !py-1 !px-2.5 !text-xs"
+                                >
+                                  {u.is_active ? "Deactivate" : "Activate"}
+                                </button>
+                              )}
+                            </td>
+                          )}
                         </tr>
                       ))}
                     </tbody>
@@ -932,6 +980,45 @@ export function AdminPortal({
 
           {isSuperAdmin && tab === "backup" && (
             <div className="space-y-6">
+              {databaseStatus && (
+                <div
+                  className={`rounded-2xl border p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                    databaseStatus.isPersistentRemote
+                      ? "border-emerald-200 bg-emerald-50 text-emerald-950"
+                      : databaseStatus.mode === "vercel_tmp_ephemeral"
+                        ? "border-amber-300 bg-amber-50 text-amber-950"
+                        : "border-[#dde5e1] bg-[#f4f7f5] text-[#0b3d2e]"
+                  }`}
+                >
+                  <div className="space-y-1">
+                    <p className="text-sm font-bold">
+                      {databaseStatus.isPersistentRemote
+                        ? "Persistent Cloud Database Connected (Turso / libSQL)"
+                        : databaseStatus.mode === "vercel_tmp_ephemeral"
+                          ? "Warning: Ephemeral Vercel /tmp SQLite Mode"
+                          : "Local SQLite File Mode (Development)"}
+                    </p>
+                    <p className="text-xs opacity-90">
+                      {databaseStatus.isPersistentRemote
+                        ? "All accounts, admissions, courses, attendance, and payments persist across serverless deployments and instances."
+                        : databaseStatus.mode === "vercel_tmp_ephemeral"
+                          ? "Set TURSO_DATABASE_URL, TURSO_AUTH_TOKEN, and AUTH_SECRET in Vercel Environment Variables and redeploy for full cross-instance persistence."
+                          : "Data is stored locally in data/iqra-lms.db."}
+                    </p>
+                  </div>
+                  <span
+                    className={`inline-flex items-center px-3 py-1 rounded-full text-xs font-mono font-semibold shrink-0 ${
+                      databaseStatus.isPersistentRemote
+                        ? "bg-emerald-200/70 text-emerald-900"
+                        : databaseStatus.mode === "vercel_tmp_ephemeral"
+                          ? "bg-amber-200/80 text-amber-900"
+                          : "bg-white border border-[#dde5e1] text-[#0b3d2e]"
+                    }`}
+                  >
+                    {databaseStatus.mode}
+                  </span>
+                </div>
+              )}
               <div className="card-elevated p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div>
                   <h2 className="text-lg font-bold text-[#0b3d2e]">Centralized Database Health & Backup</h2>
@@ -969,6 +1056,8 @@ export function AdminPortal({
                 <option value="student">Student</option>
                 <option value="teacher">Teacher</option>
                 <option value="parent">Parent</option>
+                <option value="librarian">Librarian</option>
+                {isSuperAdmin && <option value="department_head">Department Head</option>}
                 {isSuperAdmin && <option value="accountant">Accountant</option>}
                 {isSuperAdmin && <option value="admin">Admin</option>}
                 {isSuperAdmin && <option value="super_admin">Super Admin</option>}

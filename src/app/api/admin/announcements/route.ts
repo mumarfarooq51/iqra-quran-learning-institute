@@ -16,7 +16,7 @@ const annSchema = z.object({
 });
 
 export async function POST(req: Request) {
-  const auth = await requireApiAuth(["admin", "super_admin"]);
+  const auth = await requireApiAuth(["admin", "super_admin", "department_head"]);
   if ("error" in auth) return auth.error;
 
   const parsed = annSchema.safeParse(await req.json());
@@ -47,7 +47,7 @@ export async function POST(req: Request) {
 }
 
 export async function PATCH(req: Request) {
-  const auth = await requireApiAuth(["admin", "super_admin"]);
+  const auth = await requireApiAuth(["admin", "super_admin", "department_head"]);
   if ("error" in auth) return auth.error;
 
   const body = (await req.json()) as { inquiryId?: number; status?: string };
@@ -61,7 +61,7 @@ export async function PATCH(req: Request) {
 }
 
 export async function DELETE(req: Request) {
-  const auth = await requireApiAuth(["admin", "super_admin"]);
+  const auth = await requireApiAuth(["admin", "super_admin", "department_head"]);
   if ("error" in auth) return auth.error;
 
   const { searchParams } = new URL(req.url);

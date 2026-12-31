@@ -17,7 +17,7 @@ const decisionSchema = z.object({
 });
 
 export async function PATCH(req: Request) {
-  const auth = await requireApiAuth(["admin", "super_admin"]);
+  const auth = await requireApiAuth(["admin", "super_admin", "department_head"]);
   if ("error" in auth) return auth.error;
 
   const parsed = decisionSchema.safeParse(await req.json());
@@ -34,6 +34,12 @@ export async function PATCH(req: Request) {
 
   // Separate action: Create/Link Student Account AFTER admission approval
   if (parsed.data.status === "CREATE_ACCOUNT") {
+    if (!["admin", "super_admin"].includes(auth.user.role)) {
+      return NextResponse.json(
+        { error: "Only Admin or Super Admin can create student user accounts." },
+        { status: 403 }
+      );
+    }
     if (app.status !== "APPROVED") {
       return NextResponse.json(
         { error: "Admission must be APPROVED before creating or linking a student account." },

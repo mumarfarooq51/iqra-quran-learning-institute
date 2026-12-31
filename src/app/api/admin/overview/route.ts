@@ -4,7 +4,7 @@ import { requireApiAuth } from "@/lib/auth";
 import { getInstitutionSettings } from "@/lib/settings";
 
 export async function GET() {
-  const auth = await requireApiAuth(["admin", "super_admin"]);
+  const auth = await requireApiAuth(["admin", "super_admin", "department_head"]);
   if ("error" in auth) return auth.error;
 
   const db = await getDb();

@@ -5,7 +5,7 @@ import { requireApiAuth } from "@/lib/auth";
 import { logAudit } from "@/lib/audit";
 
 async function canManageCourse(role: string, userId: number, courseId: number): Promise<boolean> {
-  if (role === "admin" || role === "super_admin") return true;
+  if (role === "admin" || role === "super_admin" || role === "department_head") return true;
   if (role === "teacher") {
     const db = await getDb();
     const row = await db
@@ -22,7 +22,7 @@ export async function GET(
   _req: Request,
   context: { params: Promise<{ id: string }> }
 ) {
-  const auth = await requireApiAuth(["admin", "super_admin", "teacher"]);
+  const auth = await requireApiAuth(["admin", "super_admin", "department_head", "teacher"]);
   if ("error" in auth) return auth.error;
 
   const courseId = Number((await context.params).id);
@@ -70,7 +70,7 @@ export async function POST(
   req: Request,
   context: { params: Promise<{ id: string }> }
 ) {
-  const auth = await requireApiAuth(["admin", "super_admin", "teacher"]);
+  const auth = await requireApiAuth(["admin", "super_admin", "department_head", "teacher"]);
   if ("error" in auth) return auth.error;
 
   const courseId = Number((await context.params).id);
@@ -129,7 +129,7 @@ export async function PATCH(
   req: Request,
   context: { params: Promise<{ id: string }> }
 ) {
-  const auth = await requireApiAuth(["admin", "super_admin", "teacher"]);
+  const auth = await requireApiAuth(["admin", "super_admin", "department_head", "teacher"]);
   if ("error" in auth) return auth.error;
 
   const courseId = Number((await context.params).id);
@@ -216,7 +216,7 @@ export async function DELETE(
   req: Request,
   context: { params: Promise<{ id: string }> }
 ) {
-  const auth = await requireApiAuth(["admin", "super_admin", "teacher"]);
+  const auth = await requireApiAuth(["admin", "super_admin", "department_head", "teacher"]);
   if ("error" in auth) return auth.error;
 
   const courseId = Number((await context.params).id);

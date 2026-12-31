@@ -59,7 +59,7 @@ function slugify(input: string): string {
 }
 
 export async function GET(req: Request) {
-  const auth = await requireApiAuth(["admin", "super_admin", "teacher"]);
+  const auth = await requireApiAuth(["admin", "super_admin", "department_head", "teacher"]);
   if ("error" in auth) return auth.error;
 
   const db = await getDb();
@@ -196,7 +196,7 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
-  const auth = await requireApiAuth(["admin", "super_admin"]);
+  const auth = await requireApiAuth(["admin", "super_admin", "department_head"]);
   if ("error" in auth) return auth.error;
 
   const body = await req.json();

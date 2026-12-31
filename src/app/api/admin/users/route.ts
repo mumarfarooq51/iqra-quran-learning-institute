@@ -10,7 +10,7 @@ const createUserSchema = z.object({
   fullName: z.string().min(2).max(120),
   email: z.string().email(),
   password: z.string().min(6).max(100),
-  role: z.enum(["super_admin", "admin", "teacher", "student", "parent", "accountant"]),
+  role: z.enum(["super_admin", "admin", "department_head", "teacher", "student", "librarian", "parent", "accountant"]),
   phone: z.string().max(40).optional().nullable(),
   country: z.string().max(80).optional().nullable(),
   gender: z.enum(["Male", "Female"]).optional().default("Male"),
@@ -27,13 +27,13 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Please check all required user fields." }, { status: 400 });
   }
 
-  // Only super_admin can create admin / super_admin / accountant accounts
+  // Only super_admin can create admin / super_admin / department_head / accountant accounts
   if (
-    ["super_admin", "admin", "accountant"].includes(parsed.data.role) &&
+    ["super_admin", "admin", "department_head", "accountant"].includes(parsed.data.role) &&
     auth.user.role !== "super_admin"
   ) {
     return NextResponse.json(
-      { error: "Only Super Admin can create Admin, Super Admin, or Accountant accounts." },
+      { error: "Only Super Admin can create Admin, Super Admin, Department Head, or Accountant accounts." },
       { status: 403 }
     );
   }

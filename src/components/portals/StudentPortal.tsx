@@ -129,7 +129,21 @@ export function StudentPortal({ user }: { user: SessionUser }) {
       navItems={navItems}
       activeTab={tab}
       onSelectTab={setTab}
-      title={t("brandShort") + " — " + (lang === "ur" ? "طالب علم پورٹل" : lang === "ar" ? "بوابة الطالب" : "Student Portal")}
+      title={
+        t("brandShort") +
+        " — " +
+        (user.role === "librarian"
+          ? lang === "ur"
+            ? "لائبریرین پورٹل"
+            : lang === "ar"
+              ? "بوابة أمين المكتبة"
+              : "Librarian Portal"
+          : lang === "ur"
+            ? "طالب علم پورٹل"
+            : lang === "ar"
+              ? "بوابة الطالب"
+              : "Student Portal")
+      }
       subtitle={data?.settings.academic_term || "Active Academic Term"}
     >
       {error ? (
@@ -391,17 +405,19 @@ export function StudentPortal({ user }: { user: SessionUser }) {
                       </div>
                     )}
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSubmitModal(a);
-                      setSubmissionText(String(a.submission_content || ""));
-                    }}
-                    className="btn-primary !py-2 shrink-0"
-                  >
-                    <Send className="h-3.5 w-3.5" />
-                    <span>{a.submission_id ? "Update Submission" : "Submit Work"}</span>
-                  </button>
+                  {user.role === "student" && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSubmitModal(a);
+                        setSubmissionText(String(a.submission_content || ""));
+                      }}
+                      className="btn-primary !py-2 shrink-0"
+                    >
+                      <Send className="h-3.5 w-3.5" />
+                      <span>{a.submission_id ? "Update Submission" : "Submit Work"}</span>
+                    </button>
+                  )}
                 </div>
               ))}
             </div>

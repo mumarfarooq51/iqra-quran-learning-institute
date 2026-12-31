@@ -39,7 +39,7 @@ const EXT_MAP: Record<string, string> = {
 const MAX_BYTES = 15 * 1024 * 1024; // 15 MB
 
 export async function POST(req: Request) {
-  const auth = await requireApiAuth(["admin", "super_admin", "teacher"]);
+  const auth = await requireApiAuth(["admin", "super_admin", "department_head", "teacher"]);
   if ("error" in auth) return auth.error;
 
   try {
