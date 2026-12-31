@@ -15,10 +15,13 @@ export function getInitials(name: string): string {
 
 export function formatCurrency(amount: number, symbol = "$"): string {
   const safe = Number.isFinite(amount) ? amount : 0;
-  return `${symbol}${safe.toLocaleString("en-US", {
+  const trimmed = symbol.trim();
+  const needsSpace = /^[A-Za-z]{2,}$/.test(trimmed) || /^(ر\.س|د\.إ)/.test(trimmed);
+  const formatted = safe.toLocaleString("en-US", {
     minimumFractionDigits: 0,
     maximumFractionDigits: 2,
-  })}`;
+  });
+  return `${trimmed}${needsSpace ? " " : ""}${formatted}`;
 }
 
 const MONTH_NAMES: Record<Language, string[]> = {

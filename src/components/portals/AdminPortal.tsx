@@ -285,7 +285,14 @@ export function AdminPortal({
       toast("Failed to save settings.", "error");
       return;
     }
-    toast("Institution settings saved globally!", "success");
+    toast(
+      lang === "ur"
+        ? "ادارے کی ترتیبات اور کرنسی محفوظ ہو گئیں!"
+        : lang === "ar"
+          ? "تم حفظ إعدادات المعهد والعملة!"
+          : "Institution settings & course currency saved globally!",
+      "success"
+    );
     load();
   };
 
@@ -749,8 +756,59 @@ export function AdminPortal({
                   <input className="input-field" value={settingsForm.contact_phone || ""} onChange={(e) => setSettingsForm({ ...settingsForm, contact_phone: e.target.value })} />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-[#42554d] mb-1">Currency Symbol</label>
-                  <input className="input-field" value={settingsForm.currency_symbol || "$"} onChange={(e) => setSettingsForm({ ...settingsForm, currency_symbol: e.target.value })} />
+                  <label className="block text-xs font-semibold text-[#42554d] mb-1">
+                    {lang === "ur" ? "کورس فیس کرنسی" : lang === "ar" ? "عملة رسوم الدورات" : "Course Fee Currency"}
+                  </label>
+                  <select
+                    className="input-field"
+                    value={settingsForm.currency || "USD"}
+                    onChange={(e) => {
+                      const code = e.target.value;
+                      const symbolMap: Record<string, string> = {
+                        USD: "$",
+                        PKR: "Rs",
+                        SAR: "SAR",
+                        AED: "AED",
+                        GBP: "£",
+                        EUR: "€",
+                        CAD: "C$",
+                        AUD: "A$",
+                        INR: "₹",
+                        QAR: "QR",
+                        KWD: "KD",
+                        MYR: "RM",
+                      };
+                      setSettingsForm({
+                        ...settingsForm,
+                        currency: code,
+                        currency_symbol: symbolMap[code] || code,
+                      });
+                    }}
+                  >
+                    <option value="USD">USD — US Dollar ($)</option>
+                    <option value="PKR">PKR — Pakistani Rupee (Rs)</option>
+                    <option value="SAR">SAR — Saudi Riyal (SAR)</option>
+                    <option value="AED">AED — UAE Dirham (AED)</option>
+                    <option value="GBP">GBP — British Pound (£)</option>
+                    <option value="EUR">EUR — Euro (€)</option>
+                    <option value="CAD">CAD — Canadian Dollar (C$)</option>
+                    <option value="AUD">AUD — Australian Dollar (A$)</option>
+                    <option value="INR">INR — Indian Rupee (₹)</option>
+                    <option value="QAR">QAR — Qatari Riyal (QR)</option>
+                    <option value="KWD">KWD — Kuwaiti Dinar (KD)</option>
+                    <option value="MYR">MYR — Malaysian Ringgit (RM)</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[#42554d] mb-1">
+                    {lang === "ur" ? "کرنسی کی علامت (کسٹم)" : lang === "ar" ? "رمز العملة (مخصص)" : "Currency Symbol (Display Preview: " + formatCurrency(50, settingsForm.currency_symbol || "$") + ")"}
+                  </label>
+                  <input
+                    className="input-field"
+                    value={settingsForm.currency_symbol || "$"}
+                    onChange={(e) => setSettingsForm({ ...settingsForm, currency_symbol: e.target.value })}
+                    placeholder="e.g. $, Rs, £, €"
+                  />
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-[#42554d] mb-1">Timezone</label>
