@@ -1,0 +1,958 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import {
+  LayoutDashboard,
+  ClipboardCheck,
+  Users,
+  BookOpen,
+  Megaphone,
+  Mail,
+  Settings,
+  ShieldAlert,
+  Database,
+  Plus,
+  Download,
+  Trash2,
+  UserCheck,
+  UserX,
+  Ban,
+  History,
+  MessageCircle,
+  KeyRound,
+} from "lucide-react";
+import {
+  ResponsiveContainer,
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  Tooltip,
+  CartesianGrid,
+} from "recharts";
+import { PortalShell, type PortalNavItem } from "@/components/layout/PortalShell";
+import { StatCard } from "@/components/ui/StatCard";
+import { StatusBadge } from "@/components/ui/StatusBadge";
+import { Modal } from "@/components/ui/Modal";
+import { useLanguage } from "@/lib/i18n/context";
+import { useToast } from "@/components/ui/Toast";
+import { formatCurrency, formatDate } from "@/lib/utils";
+import { CourseManager } from "@/components/portals/CourseManager";
+import { SecurityGovernancePanel } from "@/components/portals/SecurityGovernancePanel";
+import { WhatsAppPanel } from "@/components/portals/WhatsAppPanel";
+import type { InstitutionSettings, SessionUser } from "@/types";
+
+interface AdminData {
+  settings: InstitutionSettings;
+  kpis: {
+    totalStudents: number;
+    totalTeachers: number;
+    totalParents: number;
+    totalCourses: number;
+    totalClasses: number;
+    pendingAdmissions: number;
+    openInquiries: number;
+    attendanceRate: number;
+    billedRevenue: number;
+    collectedRevenue: number;
+  };
+  roleDistribution: Array<{ role: string; count: number }>;
+  users: Array<Record<string, unknown>>;
+  parentLinks: Array<Record<string, unknown>>;
+  courses: Array<Record<string, unknown>>;
+  classes: Array<Record<string, unknown>>;
+  admissions: Array<Record<string, unknown>>;
+  announcements: Array<Record<string, unknown>>;
+  inquiries: Array<Record<string, unknown>>;
+  auditLogs: Array<Record<string, unknown>>;
+}
+
+export function AdminPortal({
+  user,
+  isSuperAdmin = false,
+}: {
+  user: SessionUser;
+  isSuperAdmin?: boolean;
+}) {
+  const { lang, t } = useLanguage();
+  const { toast } = useToast();
+  const [tab, setTab] = useState("overview");
+  const [data, setData] = useState<AdminData | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [tableCounts, setTableCounts] = useState<Array<{ table: string; count: number }>>([]);
+  const [settingsForm, setSettingsForm] = useState<Record<string, string>>({});
+
+  // Modals
+  const [userOpen, setUserOpen] = useState(false);
+  const [userForm, setUserForm] = useState({
+    fullName: "",
+    email: "",
+    password: "Password@123",
+    role: "student",
+    phone: "",
+    country: "",
+    specialization: "",
+  });
+
+  const [courseOpen, setCourseOpen] = useState(false);
+  const [courseForm, setCourseForm] = useState({
+    code: "",
+    titleEn: "",
+    titleUr: "",
+    titleAr: "",
+    descriptionEn: "",
+    category: "nazra",
+    level: "beginner",
+    durationMonths: "6",
+    sessionsPerWeek: "5",
+    monthlyFee: "50",
+  });
+
+  const [classOpen, setClassOpen] = useState(false);
+  const [classForm, setClassForm] = useState({
+    courseId: "",
+    teacherId: "",
+    name: "",
+    scheduleDays: "Mon–Fri",
+    scheduleTime: "06:00 PM",
+    timezone: "PKT",
+    meetingLink: "",
+  });
+
+  const [annOpen, setAnnOpen] = useState(false);
+  const [annForm, setAnnForm] = useState({
+    titleEn: "",
+    bodyEn: "",
+    audience: "all",
+    isPinned: false,
+  });
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const res = await fetch("/api/admin/overview");
+      if (res.ok) {
+        const json = (await res.json()) as AdminData;
+        setData(json);
+        setSettingsForm(json.settings as unknown as Record<string, string>);
+      }
+      if (isSuperAdmin) {
+        const sRes = await fetch("/api/super-admin/settings");
+        if (sRes.ok) {
+          const sJson = await sRes.json();
+          setTableCounts(sJson.tableCounts || []);
+        }
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, [isSuperAdmin]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const [admissionFilter, setAdmissionFilter] = useState<"ALL" | "PENDING_REVIEW" | "APPROVED" | "REJECTED" | "INFO_REQUESTED">("PENDING_REVIEW");
+
+  const decideAdmission = async (
+    id: number,
+    status: "APPROVED" | "REJECTED" | "INFO_REQUESTED" | "CREATE_ACCOUNT"
+  ) => {
+    const res = await fetch("/api/admin/admissions", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id, status }),
+    });
+    const out = await res.json();
+    if (!res.ok) {
+      toast(out.error || "Failed to update application.", "error");
+      return;
+    }
+    if (status === "CREATE_ACCOUNT") {
+      toast(out.note || `Student account linked (${out.email}).`, "success");
+    } else {
+      toast(`Admission status updated to ${status.replace("_", " ")}.`, "success");
+    }
+    load();
+  };
+
+  const createUser = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const res = await fetch("/api/admin/users", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(userForm),
+    });
+    const out = await res.json();
+    if (!res.ok) {
+      toast(out.error || "Could not create user.", "error");
+      return;
+    }
+    toast("Account created successfully!", "success");
+    setUserOpen(false);
+    setUserForm({ fullName: "", email: "", password: "Password@123", role: "student", phone: "", country: "", specialization: "" });
+    load();
+  };
+
+  const toggleActive = async (userId: number, currentActive: boolean) => {
+    const res = await fetch("/api/admin/users", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "toggle_active", userId, isActive: !currentActive }),
+    });
+    if (res.ok) {
+      toast("Account status updated.", "success");
+      load();
+    } else {
+      const out = await res.json();
+      toast(out.error || "Action blocked.", "error");
+    }
+  };
+
+  const createCourse = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const res = await fetch("/api/admin/courses", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ type: "course", ...courseForm }),
+    });
+    if (!res.ok) {
+      toast("Could not create course.", "error");
+      return;
+    }
+    toast("Course published to catalog!", "success");
+    setCourseOpen(false);
+    load();
+  };
+
+  const createClass = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const res = await fetch("/api/admin/courses", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ type: "class", ...classForm }),
+    });
+    if (!res.ok) {
+      toast("Could not create class.", "error");
+      return;
+    }
+    toast("Class batch created!", "success");
+    setClassOpen(false);
+    load();
+  };
+
+  const publishAnnouncement = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const res = await fetch("/api/admin/announcements", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(annForm),
+    });
+    if (!res.ok) {
+      toast("Failed to publish announcement.", "error");
+      return;
+    }
+    toast("Announcement published!", "success");
+    setAnnOpen(false);
+    setAnnForm({ titleEn: "", bodyEn: "", audience: "all", isPinned: false });
+    load();
+  };
+
+  const deleteAnnouncement = async (id: number) => {
+    await fetch(`/api/admin/announcements?id=${id}`, { method: "DELETE" });
+    toast("Announcement deleted.", "info");
+    load();
+  };
+
+  const updateInquiryStatus = async (inquiryId: number, status: string) => {
+    await fetch("/api/admin/announcements", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ inquiryId, status }),
+    });
+    toast("Inquiry updated.", "success");
+    load();
+  };
+
+  const saveSettings = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const res = await fetch("/api/super-admin/settings", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(settingsForm),
+    });
+    if (!res.ok) {
+      toast("Failed to save settings.", "error");
+      return;
+    }
+    toast("Institution settings saved globally!", "success");
+    load();
+  };
+
+  const sym = data?.settings.currency_symbol || "$";
+
+  const pendingRegsCount = (data?.users || []).filter((u) => u.account_status === "PENDING_APPROVAL").length;
+
+  const navItems: PortalNavItem[] = [
+    { id: "overview", label: t("overview"), icon: LayoutDashboard },
+    ...(isSuperAdmin
+      ? [
+          { id: "reg_pending", label: "Pending Registrations", icon: UserCheck, badge: pendingRegsCount },
+          { id: "reg_approved", label: "Approved Users", icon: Users },
+          { id: "reg_rejected", label: "Rejected Registrations", icon: UserX },
+          { id: "reg_suspended", label: "Suspended Accounts", icon: Ban },
+        ]
+      : []),
+    { id: "admissions", label: t("navAdmissionsMgr"), icon: ClipboardCheck, badge: data?.kpis.pendingAdmissions },
+    { id: "users", label: t("navUsers"), icon: Users },
+    { id: "courses", label: t("navCoursesMgr"), icon: BookOpen },
+    { id: "announcements", label: t("navAnnouncements"), icon: Megaphone },
+    { id: "inquiries", label: t("navInquiries"), icon: Mail, badge: data?.kpis.openInquiries },
+    ...(isSuperAdmin
+      ? [
+          { id: "wa_logs", label: "WhatsApp Logs", icon: MessageCircle },
+          { id: "wa_settings", label: "WhatsApp Settings", icon: Settings },
+          { id: "approval_history", label: "Approval History", icon: History },
+          { id: "security_2fa", label: "Security & 2FA", icon: KeyRound },
+          { id: "audit", label: t("navAuditLogs"), icon: ShieldAlert },
+          { id: "settings", label: t("navSettings"), icon: Settings },
+          { id: "backup", label: t("navBackup"), icon: Database },
+        ]
+      : []),
+  ];
+
+  const teachersList = (data?.users || []).filter((u) => u.role === "teacher");
+
+  return (
+    <PortalShell
+      user={user}
+      navItems={navItems}
+      activeTab={tab}
+      onSelectTab={setTab}
+      title={
+        t("brandShort") +
+        " — " +
+        (isSuperAdmin
+          ? lang === "ur"
+            ? "سپر ایڈمن ڈیش بورڈ"
+            : lang === "ar"
+              ? "لوحة المدير العام"
+              : "Super Admin Dashboard"
+          : lang === "ur"
+            ? "ایڈمن ڈیش بورڈ"
+            : lang === "ar"
+              ? "لوحة المدير"
+              : "Admin Dashboard")
+      }
+      subtitle={
+        isSuperAdmin
+          ? "Executive governance, RBAC, audit logs & institution configuration"
+          : "Admissions, users, academic batches & announcements"
+      }
+    >
+      {loading || !data ? (
+        <div className="py-16 text-center text-sm text-[#53665e]">{t("loading")}</div>
+      ) : (
+        <div className="space-y-6">
+          {tab === "overview" && (
+            <>
+              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+                <StatCard label="Students" value={data.kpis.totalStudents} sublabel={`${data.kpis.totalParents} linked parents`} icon={Users} accent="emerald" />
+                <StatCard label="Teachers" value={data.kpis.totalTeachers} sublabel={`${data.kpis.totalClasses} active batches`} icon={BookOpen} accent="gold" />
+                <StatCard label="Pending Admissions" value={data.kpis.pendingAdmissions} sublabel={`${data.kpis.openInquiries} open inquiries`} icon={ClipboardCheck} accent={data.kpis.pendingAdmissions > 0 ? "rose" : "sky"} />
+                <StatCard label="Revenue Collected" value={formatCurrency(data.kpis.collectedRevenue, sym)} sublabel={`Attendance rate: ${data.kpis.attendanceRate}%`} icon={LayoutDashboard} accent="indigo" />
+              </div>
+
+              <div className="grid lg:grid-cols-12 gap-6">
+                <div className="lg:col-span-7 card-elevated p-6">
+                  <h2 className="text-base font-bold text-[#0b3d2e] mb-4">Platform Users by Role</h2>
+                  <div className="h-64 w-full">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <BarChart data={data.roleDistribution}>
+                        <CartesianGrid strokeDasharray="3 3" stroke="#e6eeea" />
+                        <XAxis dataKey="role" fontSize={11} />
+                        <YAxis allowDecimals={false} fontSize={12} />
+                        <Tooltip />
+                        <Bar dataKey="count" fill="#0f513c" radius={[6, 6, 0, 0]} />
+                      </BarChart>
+                    </ResponsiveContainer>
+                  </div>
+                </div>
+
+                <div className="lg:col-span-5 card-elevated p-6 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <h2 className="text-base font-bold text-[#0b3d2e]">Pending Admission Queue</h2>
+                    <button type="button" onClick={() => setTab("admissions")} className="text-xs font-semibold text-[#0f513c] hover:underline cursor-pointer">
+                      {t("viewAll")}
+                    </button>
+                  </div>
+                  {data.admissions
+                    .filter((a) => a.status === "PENDING_REVIEW" || a.status === "pending")
+                    .slice(0, 4)
+                    .map((a) => (
+                      <div key={String(a.id)} className="rounded-xl border border-[#e6eeea] bg-[#fafaf7] p-3.5 flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="font-bold text-sm text-[#0b3d2e] truncate">{String(a.student_name)}</p>
+                          <p className="text-xs text-[#53665e] truncate">{String(a.course_title || "General")} • {String(a.country || "Online")}</p>
+                        </div>
+                        <button type="button" onClick={() => decideAdmission(Number(a.id), "APPROVED")} className="btn-primary !py-1 !px-2.5 !text-xs shrink-0">
+                          {t("approve")}
+                        </button>
+                      </div>
+                    ))}
+                  {data.kpis.pendingAdmissions === 0 && (
+                    <p className="text-sm text-[#53665e] py-4">All applications have been reviewed.</p>
+                  )}
+                </div>
+              </div>
+            </>
+          )}
+
+          {isSuperAdmin && tab === "reg_pending" && (
+            <SecurityGovernancePanel mode="pending" currentUserId={user.id} onChanged={load} />
+          )}
+          {isSuperAdmin && tab === "reg_approved" && (
+            <SecurityGovernancePanel mode="approved" currentUserId={user.id} onChanged={load} />
+          )}
+          {isSuperAdmin && tab === "reg_rejected" && (
+            <SecurityGovernancePanel mode="rejected" currentUserId={user.id} onChanged={load} />
+          )}
+          {isSuperAdmin && tab === "reg_suspended" && (
+            <SecurityGovernancePanel mode="suspended" currentUserId={user.id} onChanged={load} />
+          )}
+          {isSuperAdmin && tab === "approval_history" && (
+            <SecurityGovernancePanel mode="history" currentUserId={user.id} onChanged={load} />
+          )}
+          {isSuperAdmin && tab === "security_2fa" && (
+            <SecurityGovernancePanel mode="2fa" currentUserId={user.id} onChanged={load} />
+          )}
+          {isSuperAdmin && tab === "wa_logs" && <WhatsAppPanel view="logs" />}
+          {isSuperAdmin && tab === "wa_settings" && <WhatsAppPanel view="settings" />}
+
+          {tab === "admissions" && (
+            <div className="space-y-4">
+              <div className="flex flex-wrap gap-2">
+                {([
+                  ["PENDING_REVIEW", "Pending Admissions"],
+                  ["APPROVED", "Approved Admissions"],
+                  ["REJECTED", "Rejected Admissions"],
+                  ["INFO_REQUESTED", "Info Requested"],
+                  ["ALL", "All Applications"],
+                ] as const).map(([key, label]) => (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => setAdmissionFilter(key)}
+                    className={`px-3.5 py-1.5 rounded-full text-xs font-semibold cursor-pointer ${
+                      admissionFilter === key
+                        ? "bg-[#0f513c] text-white"
+                        : "bg-white border border-[#dde5e1] text-[#53665e]"
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <div className="card-elevated overflow-hidden">
+                <div className="p-5 border-b border-[#dde5e1]">
+                  <h2 className="text-base font-bold text-[#0b3d2e]">Admission Application Management</h2>
+                  <p className="text-xs text-[#53665e] mt-0.5">Admission approval and portal user account creation are separate processes for security compliance.</p>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm">
+                    <thead className="bg-[#f4f7f5] text-xs uppercase text-[#53665e]">
+                      <tr>
+                        <th className="px-4 py-3 text-start">App #</th>
+                        <th className="px-4 py-3 text-start">Student & Father</th>
+                        <th className="px-4 py-3 text-start">Contact / WhatsApp</th>
+                        <th className="px-4 py-3 text-start">Course / Dept</th>
+                        <th className="px-4 py-3 text-start">Docs</th>
+                        <th className="px-4 py-3 text-start">{t("status")}</th>
+                        <th className="px-4 py-3 text-end">{t("actions")}</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#eef3f0]">
+                      {data.admissions
+                        .filter((a) => admissionFilter === "ALL" || String(a.status).toUpperCase() === admissionFilter || (admissionFilter === "PENDING_REVIEW" && a.status === "pending"))
+                        .map((a) => {
+                          const st = String(a.status).toUpperCase();
+                          const isPending = st === "PENDING_REVIEW" || st === "PENDING";
+                          return (
+                            <tr key={String(a.id)}>
+                              <td className="px-4 py-3 font-mono text-xs font-semibold">{String(a.application_no)}</td>
+                              <td className="px-4 py-3 font-bold text-[#0b3d2e]">
+                                {String(a.student_name)}
+                                <span className="block text-xs font-normal text-[#53665e]">
+                                  Father: {String(a.father_name || a.parent_name || "—")}
+                                </span>
+                              </td>
+                              <td className="px-4 py-3 text-xs">
+                                <div>{String(a.phone)}</div>
+                                {Boolean(a.whatsapp_number) && <div className="text-emerald-700 font-mono">WA: {String(a.whatsapp_number)}</div>}
+                                {Boolean(a.email) && <div className="text-[#53665e]">{String(a.email)}</div>}
+                              </td>
+                              <td className="px-4 py-3 text-xs font-medium">
+                                <div>{String(a.course_title || "—")}</div>
+                                <div className="text-[#53665e]">{String(a.department || "")}</div>
+                              </td>
+                              <td className="px-4 py-3 text-xs space-x-2">
+                                {Boolean(a.photo_url) && <a href={String(a.photo_url)} target="_blank" rel="noreferrer" className="text-[#0f513c] underline">Photo</a>}
+                                {Boolean(a.documents_url) && <a href={String(a.documents_url)} target="_blank" rel="noreferrer" className="text-[#c9972c] underline">Doc</a>}
+                                {!a.photo_url && !a.documents_url && <span className="text-[#53665e]">—</span>}
+                              </td>
+                              <td className="px-4 py-3">
+                                <StatusBadge
+                                  status={st === "APPROVED" ? "approved" : st === "REJECTED" ? "rejected" : "pending"}
+                                  label={st.replace("_", " ")}
+                                />
+                              </td>
+                              <td className="px-4 py-3 text-end whitespace-nowrap">
+                                <div className="inline-flex gap-1.5 flex-wrap justify-end">
+                                  {(isPending || st === "INFO_REQUESTED") && (
+                                    <>
+                                      <button type="button" onClick={() => decideAdmission(Number(a.id), "APPROVED")} className="btn-primary !py-1 !px-2.5 !text-xs">
+                                        {t("approve")}
+                                      </button>
+                                      <button type="button" onClick={() => decideAdmission(Number(a.id), "INFO_REQUESTED")} className="btn-outline !py-1 !px-2 !text-xs">
+                                        Need Info
+                                      </button>
+                                      <button type="button" onClick={() => decideAdmission(Number(a.id), "REJECTED")} className="btn-outline !py-1 !px-2.5 !text-xs !text-rose-700">
+                                        {t("reject")}
+                                      </button>
+                                    </>
+                                  )}
+                                  {st === "APPROVED" && !a.linked_user_id && (
+                                    <button type="button" onClick={() => decideAdmission(Number(a.id), "CREATE_ACCOUNT")} className="btn-gold !py-1 !px-2.5 !text-xs">
+                                      Create/Link Account
+                                    </button>
+                                  )}
+                                  {Boolean(a.linked_user_id) && (
+                                    <span className="text-[11px] font-bold text-emerald-700 px-2 py-1">Account Linked ✓</span>
+                                  )}
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {tab === "users" && (
+            <div className="space-y-4">
+              <div className="flex justify-end">
+                <button type="button" onClick={() => setUserOpen(true)} className="btn-primary !py-2 !text-xs">
+                  <Plus className="h-3.5 w-3.5" />
+                  <span>Add User Account</span>
+                </button>
+              </div>
+              <div className="card-elevated overflow-hidden">
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm">
+                    <thead className="bg-[#f4f7f5] text-xs uppercase text-[#53665e]">
+                      <tr>
+                        <th className="px-4 py-3 text-start">Name</th>
+                        <th className="px-4 py-3 text-start">Email</th>
+                        <th className="px-4 py-3 text-start">Role</th>
+                        <th className="px-4 py-3 text-start">Country</th>
+                        <th className="px-4 py-3 text-start">{t("status")}</th>
+                        <th className="px-4 py-3 text-end">{t("actions")}</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#eef3f0]">
+                      {data.users.map((u) => (
+                        <tr key={String(u.id)}>
+                          <td className="px-4 py-3 font-bold text-[#0b3d2e]">{String(u.full_name)}</td>
+                          <td className="px-4 py-3 text-xs">{String(u.email)}</td>
+                          <td className="px-4 py-3"><span className="px-2 py-0.5 rounded-md text-xs font-semibold bg-[#e7f3ee] text-[#0b3d2e] capitalize">{String(u.role).replace("_", " ")}</span></td>
+                          <td className="px-4 py-3 text-xs">{String(u.country || "—")}</td>
+                          <td className="px-4 py-3"><StatusBadge status={u.is_active ? "active" : "inactive"} /></td>
+                          <td className="px-4 py-3 text-end">
+                            {Number(u.id) !== user.id && (
+                              <button
+                                type="button"
+                                onClick={() => toggleActive(Number(u.id), Boolean(u.is_active))}
+                                className="btn-outline !py-1 !px-2.5 !text-xs"
+                              >
+                                {u.is_active ? "Deactivate" : "Activate"}
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {tab === "courses" && (
+            <div className="space-y-6">
+              <CourseManager currencySymbol={sym} canManageMeta={true} onChanged={load} />
+
+              <div className="card-elevated overflow-hidden">
+                <div className="p-5 border-b border-[#dde5e1] flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="text-base font-bold text-[#0b3d2e]">
+                    {lang === "ur" ? "فعال کلاس بیچز" : lang === "ar" ? "الفصول الدراسية النشطة" : "Active Class Batches"}
+                  </h2>
+                  <button type="button" onClick={() => setClassOpen(true)} className="btn-outline !py-1.5 !px-3 !text-xs">
+                    <Plus className="h-3.5 w-3.5" />
+                    <span>{lang === "ur" ? "نیا بیچ" : lang === "ar" ? "فصل جديد" : "New Class Batch"}</span>
+                  </button>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm">
+                    <thead className="bg-[#f4f7f5] text-xs uppercase text-[#53665e]">
+                      <tr>
+                        <th className="px-4 py-3 text-start">Class Name</th>
+                        <th className="px-4 py-3 text-start">Course</th>
+                        <th className="px-4 py-3 text-start">Teacher</th>
+                        <th className="px-4 py-3 text-start">Schedule</th>
+                        <th className="px-4 py-3 text-start">Students</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#eef3f0]">
+                      {data.classes.map((cl) => (
+                        <tr key={String(cl.id)}>
+                          <td className="px-4 py-3 font-bold text-[#0b3d2e]">{String(cl.name)}</td>
+                          <td className="px-4 py-3 text-xs">{String(cl.course_title)}</td>
+                          <td className="px-4 py-3 text-xs">{String(cl.teacher_name || "Unassigned")}</td>
+                          <td className="px-4 py-3 text-xs">{String(cl.schedule_days)} • {String(cl.schedule_time)}</td>
+                          <td className="px-4 py-3 font-semibold">{String(cl.enrolled_count)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {tab === "announcements" && (
+            <div className="space-y-4">
+              <div className="flex justify-end">
+                <button type="button" onClick={() => setAnnOpen(true)} className="btn-primary !py-2 !text-xs">
+                  <Plus className="h-3.5 w-3.5" />
+                  <span>Publish Announcement</span>
+                </button>
+              </div>
+              <div className="space-y-3">
+                {data.announcements.map((a) => (
+                  <div key={String(a.id)} className="card-elevated p-5 flex items-start justify-between gap-4">
+                    <div>
+                      <div className="flex items-center gap-2 text-xs">
+                        <span className="px-2 py-0.5 rounded-full bg-[#e7f3ee] text-[#0b3d2e] font-bold uppercase">{String(a.audience)}</span>
+                        <span className="text-[#53665e]">{formatDate(String(a.created_at), lang)}</span>
+                      </div>
+                      <h3 className="font-bold text-[#0b3d2e] mt-1">{String(a.title_en)}</h3>
+                      <p className="text-xs text-[#53665e] mt-1">{String(a.body_en)}</p>
+                    </div>
+                    <button type="button" onClick={() => deleteAnnouncement(Number(a.id))} className="p-2 text-rose-600 hover:bg-rose-50 rounded-lg cursor-pointer">
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {tab === "inquiries" && (
+            <div className="space-y-3">
+              {data.inquiries.map((inq) => (
+                <div key={String(inq.id)} className="card-elevated p-5 flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-2">
+                      <span className="font-bold text-sm text-[#0b3d2e]">{String(inq.name)}</span>
+                      <span className="text-xs text-[#53665e]">({String(inq.email)})</span>
+                      <StatusBadge status={String(inq.status)} />
+                    </div>
+                    <p className="text-xs font-semibold text-[#0f513c]">{String(inq.subject)}</p>
+                    <p className="text-xs text-[#42554d]">{String(inq.message)}</p>
+                  </div>
+                  <select
+                    value={String(inq.status)}
+                    onChange={(e) => updateInquiryStatus(Number(inq.id), e.target.value)}
+                    className="input-field !w-auto !py-1.5 !text-xs shrink-0"
+                  >
+                    <option value="new">New</option>
+                    <option value="in_progress">In Progress</option>
+                    <option value="resolved">Resolved</option>
+                  </select>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {isSuperAdmin && tab === "audit" && (
+            <div className="card-elevated overflow-hidden">
+              <div className="p-5 border-b border-[#dde5e1]">
+                <h2 className="text-base font-bold text-[#0b3d2e]">Security & Institutional Audit Log</h2>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-xs">
+                  <thead className="bg-[#f4f7f5] uppercase text-[#53665e]">
+                    <tr>
+                      <th className="px-4 py-3 text-start">Timestamp</th>
+                      <th className="px-4 py-3 text-start">Actor</th>
+                      <th className="px-4 py-3 text-start">Action</th>
+                      <th className="px-4 py-3 text-start">Details</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#eef3f0]">
+                    {data.auditLogs.map((l) => (
+                      <tr key={String(l.id)}>
+                        <td className="px-4 py-3 whitespace-nowrap font-mono text-[#53665e]">{String(l.created_at)}</td>
+                        <td className="px-4 py-3">
+                          <span className="font-semibold text-[#0b3d2e]">{String(l.user_email || "public")}</span>
+                          <span className="block text-[10px] text-[#53665e] uppercase">{String(l.user_role)}</span>
+                        </td>
+                        <td className="px-4 py-3 font-mono font-bold text-[#0f513c]">{String(l.action)}</td>
+                        <td className="px-4 py-3 text-[#42554d]">{String(l.details)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
+          {isSuperAdmin && tab === "settings" && (
+            <form onSubmit={saveSettings} className="card-elevated p-6 space-y-5">
+              <h2 className="text-lg font-bold text-[#0b3d2e]">Global Institution Settings</h2>
+              <div className="grid sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-semibold text-[#42554d] mb-1">Institute Name (English)</label>
+                  <input className="input-field" value={settingsForm.institute_name_en || ""} onChange={(e) => setSettingsForm({ ...settingsForm, institute_name_en: e.target.value })} />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[#42554d] mb-1">Institute Name (Urdu)</label>
+                  <input dir="rtl" className="input-field" value={settingsForm.institute_name_ur || ""} onChange={(e) => setSettingsForm({ ...settingsForm, institute_name_ur: e.target.value })} />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[#42554d] mb-1">Institute Name (Arabic)</label>
+                  <input dir="rtl" className="input-field" value={settingsForm.institute_name_ar || ""} onChange={(e) => setSettingsForm({ ...settingsForm, institute_name_ar: e.target.value })} />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[#42554d] mb-1">Academic Term</label>
+                  <input className="input-field" value={settingsForm.academic_term || ""} onChange={(e) => setSettingsForm({ ...settingsForm, academic_term: e.target.value })} />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[#42554d] mb-1">Contact Email</label>
+                  <input className="input-field" value={settingsForm.contact_email || ""} onChange={(e) => setSettingsForm({ ...settingsForm, contact_email: e.target.value })} />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[#42554d] mb-1">Contact Phone / WhatsApp</label>
+                  <input className="input-field" value={settingsForm.contact_phone || ""} onChange={(e) => setSettingsForm({ ...settingsForm, contact_phone: e.target.value })} />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[#42554d] mb-1">Currency Symbol</label>
+                  <input className="input-field" value={settingsForm.currency_symbol || "$"} onChange={(e) => setSettingsForm({ ...settingsForm, currency_symbol: e.target.value })} />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[#42554d] mb-1">Timezone</label>
+                  <input className="input-field" value={settingsForm.timezone || ""} onChange={(e) => setSettingsForm({ ...settingsForm, timezone: e.target.value })} />
+                </div>
+              </div>
+              <button type="submit" className="btn-primary">{t("save")}</button>
+            </form>
+          )}
+
+          {isSuperAdmin && tab === "backup" && (
+            <div className="space-y-6">
+              <div className="card-elevated p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div>
+                  <h2 className="text-lg font-bold text-[#0b3d2e]">Centralized Database Health & Backup</h2>
+                  <p className="text-xs text-[#53665e] mt-1">Export a complete JSON snapshot of all institutional tables (passwords excluded).</p>
+                </div>
+                <a href="/api/super-admin/backup" className="btn-primary shrink-0">
+                  <Download className="h-4 w-4" />
+                  <span>Download Backup JSON</span>
+                </a>
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+                {tableCounts.map((tc) => (
+                  <div key={tc.table} className="rounded-xl border border-[#dde5e1] bg-white p-4">
+                    <p className="text-xs font-mono text-[#53665e] truncate">{tc.table}</p>
+                    <p className="text-2xl font-bold text-[#0b3d2e] mt-1">{tc.count}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Create User Modal */}
+      <Modal open={userOpen} onClose={() => setUserOpen(false)} title="Create User Account">
+        <form onSubmit={createUser} className="space-y-4">
+          <div className="grid sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs font-semibold text-[#42554d] mb-1">Full Name *</label>
+              <input required className="input-field" value={userForm.fullName} onChange={(e) => setUserForm({ ...userForm, fullName: e.target.value })} />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-[#42554d] mb-1">Role *</label>
+              <select className="input-field" value={userForm.role} onChange={(e) => setUserForm({ ...userForm, role: e.target.value })}>
+                <option value="student">Student</option>
+                <option value="teacher">Teacher</option>
+                <option value="parent">Parent</option>
+                {isSuperAdmin && <option value="accountant">Accountant</option>}
+                {isSuperAdmin && <option value="admin">Admin</option>}
+                {isSuperAdmin && <option value="super_admin">Super Admin</option>}
+              </select>
+            </div>
+          </div>
+          <div className="grid sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs font-semibold text-[#42554d] mb-1">Email *</label>
+              <input type="email" required className="input-field" value={userForm.email} onChange={(e) => setUserForm({ ...userForm, email: e.target.value })} />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-[#42554d] mb-1">Temporary Password *</label>
+              <input required minLength={6} className="input-field" value={userForm.password} onChange={(e) => setUserForm({ ...userForm, password: e.target.value })} />
+            </div>
+          </div>
+          <div className="grid sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs font-semibold text-[#42554d] mb-1">Phone</label>
+              <input className="input-field" value={userForm.phone} onChange={(e) => setUserForm({ ...userForm, phone: e.target.value })} />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-[#42554d] mb-1">Country</label>
+              <input className="input-field" value={userForm.country} onChange={(e) => setUserForm({ ...userForm, country: e.target.value })} />
+            </div>
+          </div>
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={() => setUserOpen(false)} className="btn-outline">{t("cancel")}</button>
+            <button type="submit" className="btn-primary">{t("create")}</button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* New Course Modal */}
+      <Modal open={courseOpen} onClose={() => setCourseOpen(false)} title="Create New Course">
+        <form onSubmit={createCourse} className="space-y-4">
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs font-semibold text-[#42554d] mb-1">Code *</label>
+              <input required placeholder="IQR-601" className="input-field" value={courseForm.code} onChange={(e) => setCourseForm({ ...courseForm, code: e.target.value })} />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-[#42554d] mb-1">Category *</label>
+              <select className="input-field" value={courseForm.category} onChange={(e) => setCourseForm({ ...courseForm, category: e.target.value })}>
+                <option value="qaida">Qaida</option>
+                <option value="nazra">Nazra</option>
+                <option value="hifz">Hifz</option>
+                <option value="tajweed">Tajweed</option>
+                <option value="arabic">Arabic</option>
+                <option value="tafseer">Tafseer</option>
+              </select>
+            </div>
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-[#42554d] mb-1">Title (English) *</label>
+            <input required className="input-field" value={courseForm.titleEn} onChange={(e) => setCourseForm({ ...courseForm, titleEn: e.target.value })} />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-[#42554d] mb-1">Description *</label>
+            <textarea required rows={3} className="input-field" value={courseForm.descriptionEn} onChange={(e) => setCourseForm({ ...courseForm, descriptionEn: e.target.value })} />
+          </div>
+          <div className="grid grid-cols-3 gap-4">
+            <div>
+              <label className="block text-xs font-semibold text-[#42554d] mb-1">Duration (mo)</label>
+              <input type="number" className="input-field" value={courseForm.durationMonths} onChange={(e) => setCourseForm({ ...courseForm, durationMonths: e.target.value })} />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-[#42554d] mb-1">Sessions/wk</label>
+              <input type="number" className="input-field" value={courseForm.sessionsPerWeek} onChange={(e) => setCourseForm({ ...courseForm, sessionsPerWeek: e.target.value })} />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-[#42554d] mb-1">Fee ({sym}/mo)</label>
+              <input type="number" className="input-field" value={courseForm.monthlyFee} onChange={(e) => setCourseForm({ ...courseForm, monthlyFee: e.target.value })} />
+            </div>
+          </div>
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={() => setCourseOpen(false)} className="btn-outline">{t("cancel")}</button>
+            <button type="submit" className="btn-primary">Create Course</button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* New Class Batch Modal */}
+      <Modal open={classOpen} onClose={() => setClassOpen(false)} title="Create Class Batch">
+        <form onSubmit={createClass} className="space-y-4">
+          <div>
+            <label className="block text-xs font-semibold text-[#42554d] mb-1">Batch Name *</label>
+            <input required className="input-field" placeholder="e.g. Evening Nazra Batch C" value={classForm.name} onChange={(e) => setClassForm({ ...classForm, name: e.target.value })} />
+          </div>
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs font-semibold text-[#42554d] mb-1">Course *</label>
+              <select required className="input-field" value={classForm.courseId} onChange={(e) => setClassForm({ ...classForm, courseId: e.target.value })}>
+                <option value="">Select course...</option>
+                {data?.courses.map((c) => <option key={String(c.id)} value={String(c.id)}>{String(c.title_en)}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-[#42554d] mb-1">Teacher</label>
+              <select className="input-field" value={classForm.teacherId} onChange={(e) => setClassForm({ ...classForm, teacherId: e.target.value })}>
+                <option value="">Unassigned</option>
+                {teachersList.map((tch) => <option key={String(tch.id)} value={String(tch.id)}>{String(tch.full_name)}</option>)}
+              </select>
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs font-semibold text-[#42554d] mb-1">Days *</label>
+              <input required className="input-field" value={classForm.scheduleDays} onChange={(e) => setClassForm({ ...classForm, scheduleDays: e.target.value })} />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-[#42554d] mb-1">Time *</label>
+              <input required className="input-field" value={classForm.scheduleTime} onChange={(e) => setClassForm({ ...classForm, scheduleTime: e.target.value })} />
+            </div>
+          </div>
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={() => setClassOpen(false)} className="btn-outline">{t("cancel")}</button>
+            <button type="submit" className="btn-primary">Create Batch</button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Publish Announcement Modal */}
+      <Modal open={annOpen} onClose={() => setAnnOpen(false)} title="Publish Announcement">
+        <form onSubmit={publishAnnouncement} className="space-y-4">
+          <div>
+            <label className="block text-xs font-semibold text-[#42554d] mb-1">Title *</label>
+            <input required className="input-field" value={annForm.titleEn} onChange={(e) => setAnnForm({ ...annForm, titleEn: e.target.value })} />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-[#42554d] mb-1">Audience</label>
+            <select className="input-field" value={annForm.audience} onChange={(e) => setAnnForm({ ...annForm, audience: e.target.value })}>
+              <option value="all">All (Public + Portals)</option>
+              <option value="public">Public Website Only</option>
+              <option value="students">Students</option>
+              <option value="teachers">Teachers</option>
+              <option value="parents">Parents</option>
+            </select>
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-[#42554d] mb-1">Message *</label>
+            <textarea required rows={4} className="input-field" value={annForm.bodyEn} onChange={(e) => setAnnForm({ ...annForm, bodyEn: e.target.value })} />
+          </div>
+          <label className="flex items-center gap-2 text-xs font-semibold text-[#42554d]">
+            <input type="checkbox" checked={annForm.isPinned} onChange={(e) => setAnnForm({ ...annForm, isPinned: e.target.checked })} />
+            Pin announcement to top
+          </label>
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={() => setAnnOpen(false)} className="btn-outline">{t("cancel")}</button>
+            <button type="submit" className="btn-primary">Publish</button>
+          </div>
+        </form>
+      </Modal>
+    </PortalShell>
+  );
+}

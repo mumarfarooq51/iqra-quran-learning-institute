@@ -1,0 +1,251 @@
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import { getDb, toPlain } from "@/db";
+import { requireApiAuth } from "@/lib/auth";
+import { logAudit } from "@/lib/audit";
+
+const patchSchema = z.object({
+  action: z.enum(["update", "publish", "unpublish", "archive"]).optional().default("update"),
+  code: z.string().min(2).max(24).optional(),
+  titleEn: z.string().min(2).max(160).optional(),
+  titleUr: z.string().max(160).optional().nullable(),
+  titleAr: z.string().max(160).optional().nullable(),
+  slug: z.string().max(160).optional(),
+  thumbnailUrl: z.string().max(500).optional().nullable(),
+  descriptionEn: z.string().min(5).max(3000).optional(),
+  descriptionUr: z.string().max(3000).optional().nullable(),
+  descriptionAr: z.string().max(3000).optional().nullable(),
+  department: z.string().min(2).max(100).optional(),
+  category: z.enum(["qaida", "nazra", "hifz", "tajweed", "arabic", "islamic_studies", "tafseer"]).optional(),
+  level: z.enum(["beginner", "intermediate", "advanced", "all_levels"]).optional(),
+  assignedTeacherId: z.coerce.number().int().positive().optional().nullable(),
+  durationMonths: z.coerce.number().int().min(1).max(60).optional(),
+  durationLabel: z.string().max(80).optional().nullable(),
+  sessionsPerWeek: z.coerce.number().int().min(1).max(7).optional(),
+  startDate: z.string().max(30).optional().nullable(),
+  endDate: z.string().max(30).optional().nullable(),
+  monthlyFee: z.coerce.number().min(0).max(50000).optional(),
+  isFree: z.boolean().optional(),
+  maxStudents: z.coerce.number().int().min(1).max(5000).optional(),
+  requirements: z.string().max(2000).optional().nullable(),
+  learningOutcomes: z.string().max(2000).optional().nullable(),
+  courseLanguage: z.string().max(100).optional(),
+  status: z.enum(["draft", "published", "archived"]).optional(),
+});
+
+function slugify(input: string): string {
+  return input
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9\s-]/g, "")
+    .replace(/[\s_-]+/g, "-")
+    .replace(/(^-|-$)/g, "");
+}
+
+export async function GET(
+  _req: Request,
+  context: { params: Promise<{ id: string }> }
+) {
+  const auth = await requireApiAuth(["admin", "super_admin", "teacher"]);
+  if ("error" in auth) return auth.error;
+
+  const { id } = await context.params;
+  const courseId = Number(id);
+  if (!courseId) return NextResponse.json({ error: "Invalid course ID" }, { status: 400 });
+
+  const db = getDb();
+  const course = db
+    .prepare(
+      `SELECT c.*, u.full_name as teacher_name,
+              (SELECT COUNT(*) FROM enrollments e WHERE e.course_id = c.id AND e.status = 'active') as enrollment_count
+       FROM courses c
+       LEFT JOIN users u ON u.id = c.assigned_teacher_id
+       WHERE c.id = ?`
+    )
+    .get(courseId);
+
+  if (!course) return NextResponse.json({ error: "Course not found" }, { status: 404 });
+
+  const sections = db
+    .prepare("SELECT * FROM course_sections WHERE course_id = ? ORDER BY sort_order ASC, id ASC")
+    .all(courseId) as Array<Record<string, unknown>>;
+
+  const lessons = db
+    .prepare("SELECT * FROM course_lessons WHERE course_id = ? ORDER BY sort_order ASC, id ASC")
+    .all(courseId) as Array<Record<string, unknown>>;
+
+  const sectionsWithLessons = sections.map((sec) => ({
+    ...sec,
+    lessons: lessons.filter((l) => l.section_id === sec.id),
+  }));
+
+  const enrollments = db
+    .prepare(
+      `SELECT e.*, u.full_name as student_name, u.email as student_email, cl.name as class_name
+       FROM enrollments e
+       JOIN users u ON u.id = e.student_id
+       JOIN classes cl ON cl.id = e.class_id
+       WHERE e.course_id = ?
+       ORDER BY e.enrolled_at DESC`
+    )
+    .all(courseId);
+
+  return NextResponse.json({
+    course: toPlain(course),
+    sections: toPlain(sectionsWithLessons),
+    enrollments: toPlain(enrollments),
+  });
+}
+
+export async function PATCH(
+  req: Request,
+  context: { params: Promise<{ id: string }> }
+) {
+  const auth = await requireApiAuth(["admin", "super_admin"]);
+  if ("error" in auth) return auth.error;
+
+  const { id } = await context.params;
+  const courseId = Number(id);
+  if (!courseId) return NextResponse.json({ error: "Invalid course ID" }, { status: 400 });
+
+  const db = getDb();
+  const existing = db.prepare("SELECT * FROM courses WHERE id = ?").get(courseId) as Record<string, unknown> | undefined;
+  if (!existing) return NextResponse.json({ error: "Course not found" }, { status: 404 });
+
+  const parsed = patchSchema.safeParse(await req.json());
+  if (!parsed.success) {
+    return NextResponse.json({ error: "Invalid update payload.", details: parsed.error.flatten() }, { status: 400 });
+  }
+
+  const d = parsed.data;
+
+  if (d.action === "publish") {
+    db.prepare("UPDATE courses SET status = 'published', is_active = 1, updated_at = datetime('now') WHERE id = ?").run(courseId);
+    logAudit(auth.user, "COURSE_PUBLISHED", "course", courseId, `Published course "${existing.title_en}".`);
+    return NextResponse.json({ ok: true, status: "published" });
+  }
+  if (d.action === "unpublish") {
+    db.prepare("UPDATE courses SET status = 'draft', is_active = 1, updated_at = datetime('now') WHERE id = ?").run(courseId);
+    logAudit(auth.user, "COURSE_UNPUBLISHED", "course", courseId, `Unpublished course "${existing.title_en}" to draft.`);
+    return NextResponse.json({ ok: true, status: "draft" });
+  }
+  if (d.action === "archive") {
+    db.prepare("UPDATE courses SET status = 'archived', is_active = 0, updated_at = datetime('now') WHERE id = ?").run(courseId);
+    logAudit(auth.user, "COURSE_ARCHIVED", "course", courseId, `Archived course "${existing.title_en}".`);
+    return NextResponse.json({ ok: true, status: "archived" });
+  }
+
+  // Full update
+  let nextSlug = String(existing.slug);
+  if (d.slug && slugify(d.slug) && slugify(d.slug) !== existing.slug) {
+    const candidate = slugify(d.slug);
+    const conflict = db.prepare("SELECT id FROM courses WHERE slug = ? AND id != ?").get(candidate, courseId);
+    if (conflict) {
+      return NextResponse.json({ error: "This course slug is already in use." }, { status: 409 });
+    }
+    nextSlug = candidate;
+  }
+
+  const nextIsFree = d.isFree !== undefined ? (d.isFree ? 1 : 0) : Number(existing.is_free || 0);
+  const nextFee = nextIsFree === 1 ? 0 : d.monthlyFee !== undefined ? d.monthlyFee : Number(existing.monthly_fee);
+  const nextStatus = d.status || String(existing.status || "published");
+  const nextActive = nextStatus === "archived" ? 0 : 1;
+
+  db.prepare(
+    `UPDATE courses SET
+      code = ?,
+      slug = ?,
+      title_en = ?,
+      title_ur = ?,
+      title_ar = ?,
+      thumbnail_url = ?,
+      description_en = ?,
+      description_ur = ?,
+      description_ar = ?,
+      department = ?,
+      category = ?,
+      level = ?,
+      assigned_teacher_id = ?,
+      duration_months = ?,
+      duration_label = ?,
+      sessions_per_week = ?,
+      start_date = ?,
+      end_date = ?,
+      monthly_fee = ?,
+      is_free = ?,
+      max_students = ?,
+      requirements = ?,
+      learning_outcomes = ?,
+      course_language = ?,
+      status = ?,
+      is_active = ?,
+      updated_at = datetime('now')
+     WHERE id = ?`
+  ).run(
+    d.code ? d.code.trim().toUpperCase() : String(existing.code),
+    nextSlug,
+    d.titleEn !== undefined ? d.titleEn.trim() : String(existing.title_en),
+    d.titleUr !== undefined ? (d.titleUr?.trim() || String(existing.title_en)) : String(existing.title_ur),
+    d.titleAr !== undefined ? (d.titleAr?.trim() || String(existing.title_en)) : String(existing.title_ar),
+    d.thumbnailUrl !== undefined ? (d.thumbnailUrl?.trim() || null) : (existing.thumbnail_url as string | null),
+    d.descriptionEn !== undefined ? d.descriptionEn.trim() : String(existing.description_en),
+    d.descriptionUr !== undefined ? (d.descriptionUr?.trim() || String(existing.description_en)) : String(existing.description_ur),
+    d.descriptionAr !== undefined ? (d.descriptionAr?.trim() || String(existing.description_en)) : String(existing.description_ar),
+    d.department !== undefined ? d.department.trim() : String(existing.department || "Quran Studies"),
+    d.category || String(existing.category),
+    d.level || String(existing.level),
+    d.assignedTeacherId !== undefined ? (d.assignedTeacherId || null) : (existing.assigned_teacher_id as number | null),
+    d.durationMonths !== undefined ? d.durationMonths : Number(existing.duration_months),
+    d.durationLabel !== undefined ? (d.durationLabel?.trim() || `${d.durationMonths || existing.duration_months} Months`) : String(existing.duration_label || "6 Months"),
+    d.sessionsPerWeek !== undefined ? d.sessionsPerWeek : Number(existing.sessions_per_week),
+    d.startDate !== undefined ? (d.startDate?.trim() || null) : (existing.start_date as string | null),
+    d.endDate !== undefined ? (d.endDate?.trim() || null) : (existing.end_date as string | null),
+    nextFee,
+    nextIsFree,
+    d.maxStudents !== undefined ? d.maxStudents : Number(existing.max_students || 50),
+    d.requirements !== undefined ? (d.requirements?.trim() || "") : String(existing.requirements || ""),
+    d.learningOutcomes !== undefined ? (d.learningOutcomes?.trim() || "") : String(existing.learning_outcomes || ""),
+    d.courseLanguage !== undefined ? d.courseLanguage.trim() : String(existing.course_language || "English / Urdu / Arabic"),
+    nextStatus,
+    nextActive,
+    courseId
+  );
+
+  logAudit(auth.user, "COURSE_UPDATED", "course", courseId, `Updated course "${d.titleEn || existing.title_en}".`);
+  return NextResponse.json({ ok: true, slug: nextSlug });
+}
+
+export async function DELETE(
+  _req: Request,
+  context: { params: Promise<{ id: string }> }
+) {
+  const auth = await requireApiAuth(["admin", "super_admin"]);
+  if ("error" in auth) return auth.error;
+
+  const { id } = await context.params;
+  const courseId = Number(id);
+  if (!courseId) return NextResponse.json({ error: "Invalid course ID" }, { status: 400 });
+
+  const db = getDb();
+  const course = db.prepare("SELECT id, title_en FROM courses WHERE id = ?").get(courseId) as { id: number; title_en: string } | undefined;
+  if (!course) return NextResponse.json({ error: "Course not found" }, { status: 404 });
+
+  const activeEnrollments = (
+    db.prepare("SELECT COUNT(*) as c FROM enrollments WHERE course_id = ? AND status = 'active'").get(courseId) as { c: number }
+  ).c;
+
+  if (activeEnrollments > 0) {
+    return NextResponse.json(
+      {
+        error: `Cannot delete "${course.title_en}" because it has ${activeEnrollments} active enrollment(s). Archive it safely instead.`,
+        canArchive: true,
+        activeEnrollments,
+      },
+      { status: 409 }
+    );
+  }
+
+  db.prepare("DELETE FROM courses WHERE id = ?").run(courseId);
+  logAudit(auth.user, "COURSE_DELETED", "course", courseId, `Deleted course "${course.title_en}".`);
+  return NextResponse.json({ ok: true });
+}

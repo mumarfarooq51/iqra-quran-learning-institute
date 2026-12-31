@@ -1,0 +1,230 @@
+@import "tailwindcss";
+
+@theme inline {
+  --color-emerald-deep: #0b3d2e;
+  --color-emerald-brand: #0f513c;
+  --color-emerald-mid: #166a4f;
+  --color-emerald-soft: #e7f3ee;
+  --color-gold-brand: #c9972c;
+  --color-gold-light: #e2b955;
+  --color-gold-soft: #faf3e1;
+  --color-ivory: #fafaf7;
+  --color-surface: #ffffff;
+  --color-ink: #13211b;
+  --color-ink-muted: #53665e;
+  --color-border-soft: #dde5e1;
+
+  --font-sans: "Inter", "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-arabic: "Amiri", "Noto Naskh Arabic", Georgia, serif;
+  --font-urdu: "Noto Nastaliq Urdu", "Noto Naskh Arabic", Tahoma, sans-serif;
+}
+
+html {
+  scroll-behavior: smooth;
+  background-color: #fafaf7;
+  color: #13211b;
+}
+
+html[lang="ar"] body {
+  font-family: "Cairo", "Amiri", "Segoe UI", Tahoma, sans-serif;
+  text-align: start;
+}
+
+html[lang="ur"] body {
+  font-family: "Noto Nastaliq Urdu", "Noto Sans Arabic", "Cairo", Tahoma, sans-serif;
+  line-height: 2.15;
+  text-align: start;
+}
+
+html[dir="rtl"] {
+  direction: rtl;
+  text-align: start;
+}
+
+html[dir="rtl"] input,
+html[dir="rtl"] textarea,
+html[dir="rtl"] select {
+  text-align: start;
+}
+
+html[dir="rtl"] select {
+  background-position: left 0.65rem center;
+  padding-inline-start: 2rem;
+  padding-inline-end: 0.75rem;
+}
+
+html[dir="rtl"] table th,
+html[dir="rtl"] table td {
+  text-align: start;
+}
+
+html[dir="rtl"] .rtl-flip {
+  transform: scaleX(-1);
+}
+
+/* Generous vertical rhythm so Nastaliq ascenders/descenders never collide */
+html[lang="ur"] h1 {
+  line-height: 2.5 !important;
+  padding-block: 0.35rem;
+}
+
+html[lang="ur"] h2 {
+  line-height: 2.3 !important;
+  padding-block: 0.2rem;
+}
+
+html[lang="ur"] h3,
+html[lang="ur"] h4 {
+  line-height: 2.1 !important;
+}
+
+html[lang="ur"] p {
+  line-height: 2.15;
+}
+
+html[lang="ur"] .input-field,
+html[lang="ur"] .btn-primary,
+html[lang="ur"] .btn-outline,
+html[lang="ur"] .btn-gold {
+  line-height: 1.85;
+}
+
+.font-quranic {
+  font-family: "Amiri", "Traditional Arabic", "Scheherazade New", Georgia, serif;
+}
+
+/* Subtle Islamic 8-point star geometric background */
+.islamic-pattern {
+  background-color: #0b3d2e;
+  background-image:
+    radial-gradient(circle at 20% 20%, rgba(201, 151, 44, 0.14) 0%, transparent 45%),
+    radial-gradient(circle at 80% 80%, rgba(22, 106, 79, 0.45) 0%, transparent 50%),
+    url("data:image/svg+xml,%3Csvg width='60' height='60' viewBox='0 0 60 60' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' stroke='%23c9972c' stroke-opacity='0.14' stroke-width='0.9'%3E%3Cpath d='M30 0 L38 22 L60 30 L38 38 L30 60 L22 38 L0 30 L22 22 Z'/%3E%3Crect x='14' y='14' width='32' height='32' transform='rotate(45 30 30)'/%3E%3Ccircle cx='30' cy='30' r='6'/%3E%3C/g%3E%3C/svg%3E");
+}
+
+.islamic-pattern-light {
+  background-color: #fafaf7;
+  background-image:
+    url("data:image/svg+xml,%3Csvg width='64' height='64' viewBox='0 0 64 64' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' stroke='%230f513c' stroke-opacity='0.05' stroke-width='0.8'%3E%3Cpath d='M32 4 L39 25 L60 32 L39 39 L32 60 L25 39 L4 32 L25 25 Z'/%3E%3Ccircle cx='32' cy='32' r='8'/%3E%3C/g%3E%3C/svg%3E");
+}
+
+/* Custom sleek scrollbars */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: #c7d4ce;
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #9bb1a7;
+}
+
+/* Smooth print view for receipts & reports */
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  body {
+    background: white !important;
+    color: black !important;
+  }
+  .print-only-card {
+    box-shadow: none !important;
+    border: 1px solid #d1d5db !important;
+  }
+}
+
+.card-elevated {
+  background: #ffffff;
+  border: 1px solid #dde5e1;
+  border-radius: 1rem;
+  box-shadow: 0 1px 2px rgba(11, 61, 46, 0.04), 0 4px 16px rgba(11, 61, 46, 0.03);
+}
+
+.input-field {
+  width: 100%;
+  border-radius: 0.625rem;
+  border: 1px solid #cbd7d1;
+  background-color: #ffffff;
+  padding: 0.6rem 0.875rem;
+  font-size: 0.9rem;
+  color: #13211b;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  outline: none;
+}
+
+.input-field:focus {
+  border-color: #0f513c;
+  box-shadow: 0 0 0 3px rgba(15, 81, 60, 0.12);
+}
+
+.btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border-radius: 0.625rem;
+  background-color: #0f513c;
+  color: #ffffff;
+  padding: 0.625rem 1.25rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  transition: background-color 0.15s ease, transform 0.1s ease, box-shadow 0.15s ease;
+  cursor: pointer;
+}
+
+.btn-primary:hover {
+  background-color: #0b3d2e;
+  box-shadow: 0 6px 18px rgba(11, 61, 46, 0.22);
+}
+
+.btn-primary:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.btn-gold {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border-radius: 0.625rem;
+  background-color: #c9972c;
+  color: #0b3d2e;
+  padding: 0.625rem 1.25rem;
+  font-size: 0.875rem;
+  font-weight: 700;
+  transition: background-color 0.15s ease, box-shadow 0.15s ease;
+  cursor: pointer;
+}
+
+.btn-gold:hover {
+  background-color: #ddb04a;
+  box-shadow: 0 6px 18px rgba(201, 151, 44, 0.3);
+}
+
+.btn-outline {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border-radius: 0.625rem;
+  border: 1px solid #cbd7d1;
+  background-color: #ffffff;
+  color: #0f513c;
+  padding: 0.6rem 1.1rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  transition: all 0.15s ease;
+  cursor: pointer;
+}
+
+.btn-outline:hover {
+  border-color: #0f513c;
+  background-color: #e7f3ee;
+}

@@ -1,0 +1,16 @@
+services:
+  iqra-lms:
+    build: .
+    container_name: iqra-quran-lms
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      - NODE_ENV=production
+      - SESSION_SECRET=${SESSION_SECRET:-change-this-secret-in-production}
+      - DATABASE_PATH=/app/data/iqra-lms.db
+    volumes:
+      - iqra_data:/app/data
+
+volumes:
+  iqra_data:

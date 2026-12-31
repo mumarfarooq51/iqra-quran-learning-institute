@@ -1,0 +1,11 @@
+import { redirect } from "next/navigation";
+import { getSessionUser } from "@/lib/auth";
+import { ROLE_HOME } from "@/types";
+
+export const dynamic = "force-dynamic";
+
+export default async function PortalIndexPage() {
+  const user = await getSessionUser();
+  if (!user) redirect("/login");
+  redirect(ROLE_HOME[user.role]);
+}
