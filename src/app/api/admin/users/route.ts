@@ -48,31 +48,39 @@ export async function POST(req: Request) {
 
   const res = db
     .prepare(
-      `INSERT INTO users (email, password_hash, full_name, role, phone, gender, country, preferred_lang, is_active, avatar_initials, specialization)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`
+      `INSERT INTO users (
+        email, password_hash, full_name, role, phone, gender, country, preferred_lang,
+        is_active, account_status, approved_by, approved_at, avatar_initials, specialization
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, 'ACTIVE', ?, datetime('now'), ?, ?)`
     )
     .run(
       parsed.data.email.trim().toLowerCase(),
       hashPassword(parsed.data.password),
       parsed.data.fullName.trim(),
-      parsed.data.role,
+      parsed.data.role.toLowerCase(),
       parsed.data.phone?.trim() || null,
       parsed.data.gender,
       parsed.data.country?.trim() || null,
       parsed.data.preferredLang,
+      auth.user.id,
       getInitials(parsed.data.fullName),
       parsed.data.specialization?.trim() || null
     );
+
+  const newUserId = Number(res.lastInsertRowid);
+  db.prepare(
+    "INSERT INTO approval_history (user_id, actor_id, actor_email, action, reason) VALUES (?, ?, ?, 'APPROVED', 'Created directly by administrator.')"
+  ).run(newUserId, auth.user.id, auth.user.email);
 
   logAudit(
     auth.user,
     "USER_CREATED",
     "user",
-    Number(res.lastInsertRowid),
+    newUserId,
     `Created ${parsed.data.role} account for ${parsed.data.fullName} (${parsed.data.email}).`
   );
 
-  return NextResponse.json({ ok: true, id: Number(res.lastInsertRowid) }, { status: 201 });
+  return NextResponse.json({ ok: true, id: newUserId }, { status: 201 });
 }
 
 const patchUserSchema = z.object({

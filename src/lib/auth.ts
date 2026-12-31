@@ -112,11 +112,12 @@ export async function getSessionUser(): Promise<SessionUser | null> {
     return null;
   }
 
+  const role = String(row.role || "").trim().toLowerCase() as UserRole;
   return {
     id: row.id,
     email: row.email,
     fullName: row.full_name,
-    role: row.role,
+    role,
     preferredLang: row.preferred_lang || "en",
     avatarInitials: row.avatar_initials || "IQ",
   };

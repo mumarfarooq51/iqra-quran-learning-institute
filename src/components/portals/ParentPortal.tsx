@@ -62,7 +62,9 @@ export function ParentPortal({ user }: { user: SessionUser }) {
       if (res.ok) {
         const json = (await res.json()) as ParentData;
         setData(json);
-        if (!cid && json.selectedChildId) setChildId(json.selectedChildId);
+        if (!cid && json.selectedChildId) {
+          setChildId((prev) => prev ?? json.selectedChildId ?? null);
+        }
       }
       if (mRes.ok) {
         const mJson = await mRes.json();

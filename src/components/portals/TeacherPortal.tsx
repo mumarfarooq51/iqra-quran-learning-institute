@@ -97,16 +97,17 @@ export function TeacherPortal({ user }: { user: SessionUser }) {
       if (res.ok) {
         const json = (await res.json()) as TeacherData;
         setData(json);
-        if (!attClassId && json.classes[0]) {
-          setAttClassId(String(json.classes[0].id));
-          setProgForm((f) => ({ ...f, classId: String(json.classes[0].id) }));
-          setAssignForm((f) => ({ ...f, classId: String(json.classes[0].id) }));
+        const firstId = json.classes[0] ? String(json.classes[0].id) : "";
+        if (firstId) {
+          setAttClassId((prev) => prev || firstId);
+          setProgForm((f) => (f.classId ? f : { ...f, classId: firstId }));
+          setAssignForm((f) => (f.classId ? f : { ...f, classId: firstId }));
         }
       }
     } finally {
       setLoading(false);
     }
-  }, [attClassId]);
+  }, []);
 
   useEffect(() => {
     load();

@@ -1,25 +1,34 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { Lock, Mail, ArrowLeft, ShieldCheck, KeyRound, UserPlus } from "lucide-react";
 import { BrandLogo } from "@/components/ui/BrandLogo";
 import { LanguageSwitcher } from "@/components/ui/LanguageSwitcher";
 import { useLanguage } from "@/lib/i18n/context";
 import { useToast } from "@/components/ui/Toast";
 
-export function LoginClient() {
+export function LoginClient({ expired = false }: { expired?: boolean }) {
   const { lang, t, dir } = useLanguage();
   const { toast } = useToast();
-  const router = useRouter();
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [totpCode, setTotpCode] = useState("");
   const [requires2fa, setRequires2fa] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(
+    expired
+      ? "Your session expired or the account could not be found on this serverless instance. Please sign in again."
+      : null
+  );
+
+  // Clear stale cookie on expired session redirect to break any potential redirect loop
+  useEffect(() => {
+    if (expired) {
+      fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
+    }
+  }, [expired]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -38,8 +47,8 @@ export function LoginClient() {
         return;
       }
       toast(`Welcome, ${data.user.fullName}`, "success");
-      router.push(data.redirectTo);
-      router.refresh();
+      // Hard navigation guarantees fresh HttpOnly cookie is attached on the very first portal document request
+      window.location.assign(data.redirectTo);
     } catch {
       setError("Unable to reach server. Please try again.");
     } finally {

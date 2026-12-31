@@ -130,18 +130,18 @@ export function AdminPortal({
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await fetch("/api/admin/overview");
+      const [res, sRes] = await Promise.all([
+        fetch("/api/admin/overview"),
+        isSuperAdmin ? fetch("/api/super-admin/settings") : Promise.resolve(null),
+      ]);
       if (res.ok) {
         const json = (await res.json()) as AdminData;
         setData(json);
         setSettingsForm(json.settings as unknown as Record<string, string>);
       }
-      if (isSuperAdmin) {
-        const sRes = await fetch("/api/super-admin/settings");
-        if (sRes.ok) {
-          const sJson = await sRes.json();
-          setTableCounts(sJson.tableCounts || []);
-        }
+      if (sRes && sRes.ok) {
+        const sJson = await sRes.json();
+        setTableCounts(sJson.tableCounts || []);
       }
     } finally {
       setLoading(false);

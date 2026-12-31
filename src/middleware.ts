@@ -63,7 +63,8 @@ async function verifyEdgeToken(token: string): Promise<{ uid: number; role: stri
     const payload = JSON.parse(payloadJson) as { uid?: number; role?: string; exp?: number };
     if (!payload.uid || !payload.role || !payload.exp) return null;
     if (payload.exp < Math.floor(Date.now() / 1000)) return null;
-    return { uid: payload.uid, role: payload.role, exp: payload.exp };
+    const role = String(payload.role).trim().toLowerCase();
+    return { uid: payload.uid, role, exp: payload.exp };
   } catch {
     return null;
   }
