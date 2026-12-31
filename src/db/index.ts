@@ -74,17 +74,28 @@ const globalForDb = globalThis as unknown as {
   __iqraDbWarned?: boolean;
 };
 
+function cleanEnv(val?: string): string {
+  return (val || "").trim().replace(/^["']|["']$/g, "");
+}
+
 function resolveDbConnection(): { url: string; authToken?: string; isRemote: boolean; desc: string } {
+  const dbUrlCandidate = cleanEnv(process.env.DATABASE_URL);
   const remoteUrl =
-    process.env.TURSO_DATABASE_URL ||
-    (process.env.DATABASE_URL &&
-    (process.env.DATABASE_URL.startsWith("libsql://") ||
-      process.env.DATABASE_URL.startsWith("https://") ||
-      process.env.DATABASE_URL.startsWith("http://"))
-      ? process.env.DATABASE_URL
+    cleanEnv(process.env.TURSO_DATABASE_URL) ||
+    cleanEnv(process.env.TURSO_URL) ||
+    cleanEnv(process.env.LIBSQL_URL) ||
+    (dbUrlCandidate &&
+    (dbUrlCandidate.startsWith("libsql://") ||
+      dbUrlCandidate.startsWith("https://") ||
+      dbUrlCandidate.startsWith("http://"))
+      ? dbUrlCandidate
       : "");
 
-  const authToken = process.env.TURSO_AUTH_TOKEN || process.env.DATABASE_AUTH_TOKEN || undefined;
+  const authToken =
+    cleanEnv(process.env.TURSO_AUTH_TOKEN) ||
+    cleanEnv(process.env.LIBSQL_AUTH_TOKEN) ||
+    cleanEnv(process.env.DATABASE_AUTH_TOKEN) ||
+    undefined;
 
   if (remoteUrl) {
     return {

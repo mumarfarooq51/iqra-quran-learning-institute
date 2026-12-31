@@ -401,7 +401,7 @@ export function AdminPortal({
         <div className="py-16 text-center text-sm text-[#53665e]">{t("loading")}</div>
       ) : (
         <div className="space-y-6">
-          {isSuperAdmin && databaseStatus && !databaseStatus.isPersistentRemote && databaseStatus.mode === "vercel_tmp_ephemeral" && (
+          {isSuperAdmin && tab !== "backup" && databaseStatus && !databaseStatus.isPersistentRemote && databaseStatus.mode === "vercel_tmp_ephemeral" && (
             <div className="rounded-2xl border border-amber-300 bg-amber-50 p-4 sm:p-5 text-amber-950 shadow-sm">
               <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
                 <div className="space-y-1">
