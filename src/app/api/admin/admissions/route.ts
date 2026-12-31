@@ -181,3 +181,37 @@ export async function PATCH(req: Request) {
 
   return NextResponse.json({ ok: true, status: parsed.data.status });
 }
+
+export async function DELETE(req: Request) {
+  const auth = await requireApiAuth(["super_admin"]);
+  if ("error" in auth) return auth.error;
+
+  const { searchParams } = new URL(req.url);
+  const id = Number(searchParams.get("id"));
+  if (!id) {
+    return NextResponse.json({ error: "Missing admission application ID." }, { status: 400 });
+  }
+
+  const db = await getDb();
+  const app = await db
+    .prepare("SELECT id, application_no, student_name FROM admissions WHERE id = ?")
+    .get(id) as { id: number; application_no: string; student_name: string } | undefined;
+
+  if (!app) {
+    return NextResponse.json({ error: "Admission application not found." }, { status: 404 });
+  }
+
+  await db.prepare("DELETE FROM admission_history WHERE admission_id = ?").run(id);
+  await db.prepare("UPDATE whatsapp_logs SET admission_id = NULL WHERE admission_id = ?").run(id);
+  await db.prepare("DELETE FROM admissions WHERE id = ?").run(id);
+
+  await logAudit(
+    auth.user,
+    "ADMISSION_DELETED",
+    "admission",
+    String(app.application_no),
+    `Deleted admission application ${app.application_no} (${app.student_name}).`
+  );
+
+  return NextResponse.json({ ok: true });
+}

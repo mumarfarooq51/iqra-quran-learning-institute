@@ -13,7 +13,7 @@ export function getInitials(name: string): string {
   return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
 }
 
-export function formatCurrency(amount: number, symbol = "$"): string {
+export function formatCurrency(amount: number, symbol = "Rs"): string {
   const safe = Number.isFinite(amount) ? amount : 0;
   const trimmed = symbol.trim();
   const needsSpace = /^[A-Za-z]{2,}$/.test(trimmed) || /^(ر\.س|د\.إ)/.test(trimmed);

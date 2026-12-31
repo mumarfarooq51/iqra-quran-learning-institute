@@ -217,7 +217,7 @@ export async function PATCH(
 }
 
 export async function DELETE(
-  _req: Request,
+  req: Request,
   context: { params: Promise<{ id: string }> }
 ) {
   const auth = await requireApiAuth(["super_admin"]);
@@ -226,6 +226,9 @@ export async function DELETE(
   const { id } = await context.params;
   const courseId = Number(id);
   if (!courseId) return NextResponse.json({ error: "Invalid course ID" }, { status: 400 });
+
+  const { searchParams } = new URL(req.url);
+  const force = searchParams.get("force") === "1";
 
   const db = await getDb();
 
@@ -236,10 +239,10 @@ export async function DELETE(
     await db.prepare("SELECT COUNT(*) as c FROM enrollments WHERE course_id = ? AND status = 'active'").get(courseId) as { c: number }
   ).c;
 
-  if (activeEnrollments > 0) {
+  if (activeEnrollments > 0 && !force) {
     return NextResponse.json(
       {
-        error: `Cannot delete "${course.title_en}" because it has ${activeEnrollments} active enrollment(s). Archive it safely instead.`,
+        error: `Cannot delete "${course.title_en}" because it has ${activeEnrollments} active enrollment(s). You can archive it safely or force delete it permanently.`,
         canArchive: true,
         activeEnrollments,
       },
@@ -247,7 +250,20 @@ export async function DELETE(
     );
   }
 
+  // Explicitly clear dependent rows to guarantee clean deletion on libSQL/SQLite
+  await db.prepare("DELETE FROM enrollments WHERE course_id = ?").run(courseId);
+  await db.prepare("DELETE FROM classes WHERE course_id = ?").run(courseId);
+  await db.prepare("DELETE FROM course_lessons WHERE course_id = ?").run(courseId);
+  await db.prepare("DELETE FROM course_sections WHERE course_id = ?").run(courseId);
+  await db.prepare("UPDATE admissions SET course_id = NULL WHERE course_id = ?").run(courseId);
   await db.prepare("DELETE FROM courses WHERE id = ?").run(courseId);
-  await logAudit(auth.user, "COURSE_DELETED", "course", courseId, `Deleted course "${course.title_en}".`);
+
+  await logAudit(
+    auth.user,
+    "COURSE_DELETED",
+    "course",
+    courseId,
+    `Deleted course "${course.title_en}"${force ? " (force)" : ""}.`
+  );
   return NextResponse.json({ ok: true });
 }

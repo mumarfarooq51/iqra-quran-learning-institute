@@ -29,8 +29,8 @@ export async function getInstitutionSettings(): Promise<InstitutionSettings> {
     address_ar:
       map.address_ar || "الحرم الإلكتروني العالمي ومركز لاهور الأكاديمي",
     academic_term: map.academic_term || "Spring–Summer 2026–2027",
-    currency: map.currency || "USD",
-    currency_symbol: map.currency_symbol || "$",
+    currency: map.currency || "PKR",
+    currency_symbol: map.currency_symbol || "Rs",
     admissions_open: map.admissions_open || "true",
     timezone: map.timezone || "PKT (UTC+5)",
     founded_year: map.founded_year || "2016",

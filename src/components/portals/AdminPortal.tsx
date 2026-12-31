@@ -157,10 +157,39 @@ export function AdminPortal({
     load();
   };
 
+  const deleteAdmission = async (id: number, appNo: string) => {
+    const confirmed = window.confirm(`Are you sure you want to permanently delete admission ${appNo}?`);
+    if (!confirmed) return;
+    try {
+      const res = await fetch(`/api/admin/admissions?id=${id}`, { method: "DELETE" });
+      const out = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast(out.error || "Failed to delete admission application.", "error");
+        return;
+      }
+      toast(`Admission ${appNo} deleted.`, "success");
+      if (selectedAdmission && Number(selectedAdmission.id) === id) {
+        setSelectedAdmission(null);
+      }
+      load();
+    } catch {
+      toast("Network error while deleting admission.", "error");
+    }
+  };
+
   const deleteAnnouncement = async (id: number) => {
-    await fetch(`/api/admin/announcements?id=${id}`, { method: "DELETE" });
-    toast("Announcement deleted.", "info");
-    load();
+    try {
+      const res = await fetch(`/api/admin/announcements?id=${id}`, { method: "DELETE" });
+      const out = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast(out.error || "Failed to delete announcement.", "error");
+        return;
+      }
+      toast("Announcement deleted.", "success");
+      load();
+    } catch {
+      toast("Network error while deleting announcement.", "error");
+    }
   };
 
   const updateInquiryStatus = async (inquiryId: number, status: string) => {
@@ -195,7 +224,7 @@ export function AdminPortal({
     load();
   };
 
-  const sym = data?.settings.currency_symbol || "$";
+  const sym = data?.settings.currency_symbol || "Rs";
 
   const filteredAdmissions = (data?.admissions || []).filter((a) => {
     const st = String(a.status || "").toUpperCase();
@@ -345,6 +374,14 @@ export function AdminPortal({
                         </button>
                       </>
                     )}
+                    <button
+                      type="button"
+                      onClick={() => deleteAdmission(Number(a.id), String(a.application_no))}
+                      className="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50 cursor-pointer"
+                      title="Delete application"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
                   </div>
                 </td>
               </tr>
@@ -725,12 +762,12 @@ export function AdminPortal({
                   </label>
                   <select
                     className="input-field"
-                    value={settingsForm.currency || "USD"}
+                    value={settingsForm.currency || "PKR"}
                     onChange={(e) => {
                       const code = e.target.value;
                       const symbolMap: Record<string, string> = {
-                        USD: "$",
                         PKR: "Rs",
+                        USD: "$",
                         SAR: "SAR",
                         AED: "AED",
                         GBP: "£",
@@ -749,8 +786,8 @@ export function AdminPortal({
                       });
                     }}
                   >
-                    <option value="USD">USD — US Dollar ($)</option>
                     <option value="PKR">PKR — Pakistani Rupee (Rs)</option>
+                    <option value="USD">USD — US Dollar ($)</option>
                     <option value="SAR">SAR — Saudi Riyal (SAR)</option>
                     <option value="AED">AED — UAE Dirham (AED)</option>
                     <option value="GBP">GBP — British Pound (£)</option>
@@ -769,13 +806,13 @@ export function AdminPortal({
                       ? "کرنسی کی علامت (کسٹم)"
                       : lang === "ar"
                         ? "رمز العملة (مخصص)"
-                        : "Currency Symbol (Preview: " + formatCurrency(50, settingsForm.currency_symbol || "$") + ")"}
+                        : "Currency Symbol (Preview: " + formatCurrency(5000, settingsForm.currency_symbol || "Rs") + ")"}
                   </label>
                   <input
                     className="input-field"
-                    value={settingsForm.currency_symbol || "$"}
+                    value={settingsForm.currency_symbol || "Rs"}
                     onChange={(e) => setSettingsForm({ ...settingsForm, currency_symbol: e.target.value })}
-                    placeholder="e.g. $, Rs, £, €"
+                    placeholder="e.g. Rs, $, £, €"
                   />
                 </div>
                 <div>
@@ -1006,6 +1043,19 @@ export function AdminPortal({
               >
                 <XCircle className="h-3.5 w-3.5" />
                 <span>Reject</span>
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  deleteAdmission(
+                    Number(selectedAdmission.id),
+                    String(selectedAdmission.application_no)
+                  )
+                }
+                className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white px-3.5 py-2 text-xs font-semibold cursor-pointer"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                <span>Delete</span>
               </button>
             </div>
           </div>

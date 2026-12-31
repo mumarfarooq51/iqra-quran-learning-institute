@@ -319,19 +319,27 @@ export function CourseManager({
     onChanged?.();
   };
 
-  const confirmDelete = async () => {
+  const confirmDelete = async (force = false) => {
     if (!deleteTarget) return;
     setDeleteWarning(null);
-    const res = await fetch(`/api/admin/courses/${deleteTarget.id}`, { method: "DELETE" });
-    const out = await res.json();
-    if (!res.ok) {
-      setDeleteWarning(out.error || "Cannot delete this course.");
-      return;
+    try {
+      const url = `/api/admin/courses/${deleteTarget.id}${force ? "?force=1" : ""}`;
+      const res = await fetch(url, { method: "DELETE" });
+      const out = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setDeleteWarning(out.error || "Cannot delete this course.");
+        toast(out.error || "Could not delete course.", "error");
+        return;
+      }
+      toast(tr("Course deleted permanently.", "کورس مستقل طور پر حذف کر دیا گیا۔", "تم حذف الدورة نهائياً."), "success");
+      setDeleteTarget(null);
+      setDeleteWarning(null);
+      load();
+      onChanged?.();
+    } catch {
+      setDeleteWarning("Network error while deleting course. Please try again.");
+      toast("Network error while deleting course.", "error");
     }
-    toast(tr("Course deleted.", "کورس حذف کر دیا گیا۔", "تم حذف الدورة."), "info");
-    setDeleteTarget(null);
-    load();
-    onChanged?.();
   };
 
   // Content management loaders & actions
@@ -395,12 +403,21 @@ export function CourseManager({
 
   const deleteContent = async (entity: "section" | "lesson", itemId: number) => {
     if (!contentCourse) return;
-    await fetch(`/api/admin/courses/${contentCourse.id}/content?entity=${entity}&itemId=${itemId}`, {
-      method: "DELETE",
-    });
-    toast(tr("Removed.", "حذف کر دیا گیا۔", "تم الحذف."), "info");
-    openContent(contentCourse);
-    load();
+    try {
+      const res = await fetch(`/api/admin/courses/${contentCourse.id}/content?entity=${entity}&itemId=${itemId}`, {
+        method: "DELETE",
+      });
+      if (!res.ok) {
+        const out = await res.json().catch(() => ({}));
+        toast(out.error || "Failed to delete content item.", "error");
+        return;
+      }
+      toast(tr("Removed.", "حذف کر دیا گیا۔", "تم الحذف."), "info");
+      openContent(contentCourse);
+      load();
+    } catch {
+      toast("Network error while deleting content.", "error");
+    }
   };
 
   // Enrollment modal
@@ -1083,24 +1100,34 @@ export function CourseManager({
             {deleteWarning && (
               <div className="rounded-xl bg-amber-50 border border-amber-200 p-3 text-xs text-amber-900 space-y-2">
                 <p>{deleteWarning}</p>
-                <button
-                  type="button"
-                  onClick={async () => {
-                    await quickAction(deleteTarget, "archive");
-                    setDeleteTarget(null);
-                  }}
-                  className="btn-gold !py-1.5 !px-3 !text-xs"
-                >
-                  <Archive className="h-3.5 w-3.5" />
-                  <span>{tr("Archive Safely Instead", "حذف کرنے کے بجائے محفوظ کریں", "أرشفة بدلاً من الحذف")}</span>
-                </button>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await quickAction(deleteTarget, "archive");
+                      setDeleteTarget(null);
+                    }}
+                    className="btn-gold !py-1.5 !px-3 !text-xs"
+                  >
+                    <Archive className="h-3.5 w-3.5" />
+                    <span>{tr("Archive Safely Instead", "حذف کرنے کے بجائے محفوظ کریں", "أرشفة بدلاً من الحذف")}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => confirmDelete(true)}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-rose-700 hover:bg-rose-800 text-white px-3 py-1.5 text-xs font-semibold cursor-pointer"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    <span>{tr("Force Delete Anyway", "پھر بھی مستقل حذف کریں", "حذف نهائي")}</span>
+                  </button>
+                </div>
               </div>
             )}
             <div className="flex justify-end gap-2">
               <button type="button" onClick={() => setDeleteTarget(null)} className="btn-outline">
                 {tr("Cancel", "منسوخ", "إلغاء")}
               </button>
-              <button type="button" onClick={confirmDelete} className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white px-4 py-2 text-sm font-semibold cursor-pointer">
+              <button type="button" onClick={() => confirmDelete(Boolean(deleteWarning))} className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white px-4 py-2 text-sm font-semibold cursor-pointer">
                 <Trash2 className="h-4 w-4" />
                 <span>{tr("Delete", "حذف کریں", "حذف")}</span>
               </button>
