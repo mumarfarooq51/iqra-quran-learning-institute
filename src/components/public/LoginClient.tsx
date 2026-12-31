@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Lock, Mail, ArrowLeft, ShieldCheck, KeyRound, UserPlus } from "lucide-react";
+import { Lock, Mail, ArrowLeft, ShieldCheck, KeyRound } from "lucide-react";
 import { BrandLogo } from "@/components/ui/BrandLogo";
 import { LanguageSwitcher } from "@/components/ui/LanguageSwitcher";
 import { useLanguage } from "@/lib/i18n/context";
@@ -71,17 +71,17 @@ export function LoginClient({ expired = false }: { expired?: boolean }) {
           </p>
           <h1 className="text-3xl font-bold leading-snug pt-2">
             {lang === "ur"
-              ? "ہر صارف کے لیے محفوظ اور آزاد پورٹل لاگ ان"
+              ? "سپر ایڈمن پینل لاگ ان"
               : lang === "ar"
-                ? "بوابة دخول آمنة ومستقلة لكل مستخدم"
-                : "Secure Independent Portal Access"}
+                ? "دخول لوحة المدير العام"
+                : "Super Admin Panel Access"}
           </h1>
           <p className="text-sm text-white/75 leading-relaxed">
             {lang === "ur"
-              ? "اپنے ذاتی ای میل یا یوزرنیم اور پاس ورڈ سے لاگ ان کریں۔ نئے اکاؤنٹس صرف سپر ایڈمن کی منظوری کے بعد فعال ہوتے ہیں۔"
+              ? "تمام آن لائن داخلہ درخواستیں دیکھنے، منظور کرنے، اور ادارے کی ترتیبات منظم کرنے کے لیے سپر ایڈمن کریڈینشلز سے لاگ ان کریں۔"
               : lang === "ar"
-                ? "سجل الدخول ببريدك أو اسم المستخدم وكلمة المرور الخاصة بك. لا يتم تفعيل الحسابات الجديدة إلا بعد موافقة المدير العام."
-                : "Sign in using your personal email or username and password. Only Super Admin-approved active accounts may access institutional portals."}
+                ? "سجل الدخول بحساب المدير العام لمراجعة طلبات القبول وإدارة إعدادات المعهد."
+                : "Sign in with your Super Admin credentials to review submitted admission applications, manage courses, and configure institution settings."}
           </p>
         </div>
         <div className="flex items-center gap-2 text-xs text-white/65">
@@ -199,16 +199,9 @@ export function LoginClient({ expired = false }: { expired?: boolean }) {
 
             <div className="pt-4 border-t border-[#eef3f0] space-y-2.5 text-center text-xs text-[#53665e]">
               <p>
-                {lang === "ur" ? "نیا صارف اکاؤنٹ درکار ہے؟" : lang === "ar" ? "ليس لديك حساب؟" : "Need an account?"}{" "}
-                <Link href="/register" className="inline-flex items-center gap-1 font-bold text-[#0f513c] hover:underline">
-                  <UserPlus className="h-3.5 w-3.5" />
-                  <span>{lang === "ur" ? "رجسٹریشن کریں" : lang === "ar" ? "تسجيل حساب جديد" : "Register Account"}</span>
-                </Link>
-              </p>
-              <p>
-                {lang === "ur" ? "نئے طالب علم کے داخلے کے لیے:" : lang === "ar" ? "لتقديم طلب قبول طالب جديد:" : "Applying as a new student?"}{" "}
-                <Link href="/admissions" className="font-semibold text-[#c9972c] hover:underline">
-                  {t("applyNow")}
+                {lang === "ur" ? "نئے طالب علم کے داخلے کے لیے:" : lang === "ar" ? "لتقديم طلب قبول طالب جديد:" : "Want to enroll as a new student?"}{" "}
+                <Link href="/admissions" className="font-bold text-[#0f513c] hover:underline">
+                  {t("applyNow")} →
                 </Link>
               </p>
             </div>

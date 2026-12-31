@@ -69,12 +69,12 @@ export function PublicHeader({ user }: { user?: SessionUser | null }) {
           {user ? (
             <Link href={ROLE_HOME[user.role]} className="btn-primary !py-2 !px-4 text-xs sm:text-sm">
               <LayoutDashboard className="h-4 w-4" />
-              <span>{t("navDashboard")}</span>
+              <span>Super Admin</span>
             </Link>
           ) : (
             <Link href="/login" className="btn-primary !py-2 !px-4 text-xs sm:text-sm">
               <LogIn className="h-4 w-4" />
-              <span>{t("navLogin")}</span>
+              <span>Super Admin</span>
             </Link>
           )}
         </div>
@@ -126,7 +126,7 @@ export function PublicHeader({ user }: { user?: SessionUser | null }) {
                 className="btn-primary w-full"
               >
                 <LayoutDashboard className="h-4 w-4" />
-                <span>{t("navDashboard")}</span>
+                <span>Super Admin</span>
               </Link>
             ) : (
               <Link
@@ -135,7 +135,7 @@ export function PublicHeader({ user }: { user?: SessionUser | null }) {
                 className="btn-primary w-full"
               >
                 <LogIn className="h-4 w-4" />
-                <span>{t("navLogin")}</span>
+                <span>Super Admin</span>
               </Link>
             )}
           </div>

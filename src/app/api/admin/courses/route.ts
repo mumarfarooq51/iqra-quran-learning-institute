@@ -59,7 +59,7 @@ function slugify(input: string): string {
 }
 
 export async function GET(req: Request) {
-  const auth = await requireApiAuth(["admin", "super_admin", "department_head", "teacher"]);
+  const auth = await requireApiAuth(["super_admin"]);
   if ("error" in auth) return auth.error;
 
   const db = await getDb();
@@ -77,13 +77,6 @@ export async function GET(req: Request) {
 
   const where: string[] = [];
   const params: Array<string | number> = [];
-
-  if (auth.user.role === "teacher") {
-    where.push(
-      "(c.assigned_teacher_id = ? OR EXISTS (SELECT 1 FROM classes cl WHERE cl.course_id = c.id AND cl.teacher_id = ?))"
-    );
-    params.push(auth.user.id, auth.user.id);
-  }
 
   if (search) {
     where.push(
@@ -196,7 +189,7 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
-  const auth = await requireApiAuth(["admin", "super_admin", "department_head"]);
+  const auth = await requireApiAuth(["super_admin"]);
   if ("error" in auth) return auth.error;
 
   const body = await req.json();

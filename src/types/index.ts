@@ -1,12 +1,4 @@
-export type UserRole =
-  | "super_admin"
-  | "admin"
-  | "teacher"
-  | "student"
-  | "parent"
-  | "accountant"
-  | "librarian"
-  | "department_head";
+export type UserRole = "super_admin";
 
 export type AccountStatus =
   | "PENDING_APPROVAL"
@@ -127,33 +119,10 @@ export interface InstitutionSettings {
   founded_year: string;
 }
 
-export const ROLE_HOME: Record<UserRole, string> = {
+export const ROLE_HOME: Record<string, string> = {
   super_admin: "/portal/super-admin",
-  admin: "/portal/admin",
-  teacher: "/portal/teacher",
-  student: "/portal/student",
-  parent: "/portal/parent",
-  accountant: "/portal/accountant",
-  librarian: "/portal/student",
-  department_head: "/portal/admin",
 };
 
-export const ROLE_LABELS: Record<UserRole, Record<Language, string>> = {
+export const ROLE_LABELS: Record<string, Record<Language, string>> = {
   super_admin: { en: "Super Admin", ur: "سپر ایڈمن", ar: "المدير العام" },
-  admin: { en: "Admin", ur: "ایڈمن", ar: "المدير" },
-  teacher: { en: "Teacher", ur: "استاد / معلم", ar: "المعلم" },
-  student: { en: "Student", ur: "طالب علم", ar: "الطالب" },
-  parent: { en: "Parent", ur: "والدین / سرپرست", ar: "ولي الأمر" },
-  accountant: { en: "Accountant", ur: "اکاؤنٹنٹ", ar: "المحاسب" },
-  librarian: { en: "Librarian", ur: "لائبریرین", ar: "أمين المكتبة" },
-  department_head: { en: "Department Head", ur: "شعبہ کے سربراہ", ar: "رئيس القسم" },
 };
-
-export const PUBLIC_REGISTERABLE_ROLES: UserRole[] = [
-  "student",
-  "teacher",
-  "parent",
-  "accountant",
-  "librarian",
-  "department_head",
-];

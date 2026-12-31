@@ -3,11 +3,8 @@
 import Link from "next/link";
 import {
   BookOpen,
-  GraduationCap,
   Users,
   ShieldCheck,
-  Wallet,
-  Crown,
   ArrowRight,
   Clock,
   Calendar,
@@ -62,72 +59,39 @@ export function HomeClient({
 }) {
   const { lang, t, dir } = useLanguage();
 
-  const portals = [
+  const admissionSteps = [
     {
-      icon: GraduationCap,
-      title: lang === "ur" ? "طالب علم پورٹل" : lang === "ar" ? "بوابة الطالب" : "Student Portal",
+      icon: BookOpen,
+      title: lang === "ur" ? "1. کورس کا انتخاب کریں" : lang === "ar" ? "1. اختر الدورة" : "1. Choose Your Course",
       desc:
         lang === "ur"
-          ? "کورسز، روزانہ سبق/سبقی/منزل ٹریکر، حاضری، اسائنمنٹس اور اسناد۔"
+          ? "نورانی قاعدہ، ناظرہ، حفظ، تجوید یا عربی و تفسیر میں سے موزوں کورس منتخب کریں۔"
           : lang === "ar"
-            ? "الدورات، سجل السبَق والسبقي والمنزل، الحضور، الواجبات والشهادات."
-            : "Courses, live Sabaq/Sabqi/Manzil tracker, attendance, assignments, fees & certificates.",
+            ? "اختر البرنامج المناسب من القاعدة النورانية أو الناظرة أو الحفظ أو التجويد أو التفسير."
+            : "Browse our structured Quranic and Islamic programs and choose the course that fits your goals.",
       accent: "bg-[#e7f3ee] text-[#0f513c]",
     },
     {
-      icon: BookOpen,
-      title: lang === "ur" ? "استاد / معلم پورٹل" : lang === "ar" ? "بوابة المعلم" : "Teacher Portal",
+      icon: ShieldCheck,
+      title: lang === "ur" ? "2. آن لائن داخلہ فارم پُر کریں" : lang === "ar" ? "2. املأ نموذج القبول" : "2. Submit Admission Form",
       desc:
         lang === "ur"
-          ? "کلاس روم مینجمنٹ، روزانہ حاضری، قرآن پیش رفت اور اسائنمنٹ گریڈنگ۔"
+          ? "طالب علم کی تفصیلات، رابطہ نمبر، واٹس ایپ اور دستاویزات کے ساتھ فارم جمع کروائیں۔"
           : lang === "ar"
-            ? "إدارة الفصول، تسجيل الحضور، تقييم الحفظ، والواجبات."
-            : "Class rosters, daily attendance marking, Quran progress logging & assignment grading.",
+            ? "أدخل بيانات الطالب ورقم التواصل والواتساب وأرسل طلب القبول عبر الإنترنت."
+            : "Fill out the online admission application with student & guardian details in just a few minutes.",
       accent: "bg-[#faf3e1] text-[#8a6510]",
     },
     {
-      icon: Users,
-      title: lang === "ur" ? "والدین پورٹل" : lang === "ar" ? "بوابة ولي الأمر" : "Parent Portal",
+      icon: CheckCircle2,
+      title: lang === "ur" ? "3. تصدیق اور کلاس کا آغاز" : lang === "ar" ? "3. التأكيد وبدء الدراسة" : "3. Review & Confirmation",
       desc:
         lang === "ur"
-          ? "اپنے تمام بچوں کی پیش رفت، حاضری، فیس رسیدیں اور اساتذہ سے براہ راست رابطہ۔"
+          ? "سپر ایڈمن فوری طور پر آپ کی درخواست کا جائزہ لے کر واٹس ایپ یا فون پر رابطہ کرتے ہیں۔"
           : lang === "ar"
-            ? "متابعة جميع الأبناء، الحضور، الفواتير، والتواصل المباشر مع المعلمين."
-            : "Monitor multiple linked children, Quran milestones, attendance, receipts & teacher notes.",
+            ? "يقوم المدير العام بمراجعة طلبك فوراً والتواصل معك عبر الواتساب لتأكيد الموعد."
+            : "Our Super Admin reviews every application immediately and confirms your schedule via WhatsApp or phone.",
       accent: "bg-sky-50 text-sky-700",
-    },
-    {
-      icon: Wallet,
-      title: lang === "ur" ? "اکاؤنٹنٹ پورٹل" : lang === "ar" ? "بوابة المحاسب" : "Accountant Portal",
-      desc:
-        lang === "ur"
-          ? "فیس انوائسز، ادائیگیاں، پرنٹ ایبل رسیدیں، اخراجات اور مالی رپورٹس۔"
-          : lang === "ar"
-            ? "الفواتير، المدفوعات، الإيصالات، المصروفات والتقارير المالية."
-            : "Invoices, payment collection, printable receipts, expense ledger, charts & CSV export.",
-      accent: "bg-indigo-50 text-indigo-700",
-    },
-    {
-      icon: ShieldCheck,
-      title: lang === "ur" ? "ایڈمن ڈیش بورڈ" : lang === "ar" ? "لوحة المدير" : "Admin Dashboard",
-      desc:
-        lang === "ur"
-          ? "داخلے، طلباء و اساتذہ کا انتظام، کورسز، کلاسز اور اعلانات۔"
-          : lang === "ar"
-            ? "القبول والتسجيل، إدارة المستخدمين، البرامج والفصول والإعلانات."
-            : "Admissions approval, user & parent linking, course/batch setup & announcements.",
-      accent: "bg-teal-50 text-teal-700",
-    },
-    {
-      icon: Crown,
-      title: lang === "ur" ? "سپر ایڈمن ڈیش بورڈ" : lang === "ar" ? "لوحة المدير العام" : "Super Admin Dashboard",
-      desc:
-        lang === "ur"
-          ? "مکمل نظام کا کنٹرول، آڈٹ لاگز، ادارہ جاتی ترتیبات اور ڈیٹا بیس بیک اپ۔"
-          : lang === "ar"
-            ? "تحكم كامل بالنظام، سجل التدقيق، الإعدادات والنسخ الاحتياطي."
-            : "Full platform governance, RBAC controls, audit trail, trilingual settings & DB backup.",
-      accent: "bg-amber-50 text-amber-800",
     },
   ];
 
@@ -173,7 +137,7 @@ export function HomeClient({
                   href="/login"
                   className="text-sm font-semibold text-[#f3d27a] hover:underline px-2 py-2"
                 >
-                  {t("navLogin")} →
+                  Super Admin →
                 </Link>
               </div>
             </div>
@@ -205,8 +169,8 @@ export function HomeClient({
                     <p className="text-xs text-white/75 mt-1">{t("statTeachers")}</p>
                   </div>
                   <div className="rounded-xl bg-[#0b3d2e]/70 border border-white/10 p-4">
-                    <p className="text-2xl font-bold text-[#f3d27a]">6</p>
-                    <p className="text-xs text-white/75 mt-1">Web Portals</p>
+                    <p className="text-2xl font-bold text-[#f3d27a]">24/7</p>
+                    <p className="text-xs text-white/75 mt-1">Online Admissions</p>
                   </div>
                   <div className="rounded-xl bg-[#0b3d2e]/70 border border-white/10 p-4">
                     <p className="text-2xl font-bold text-[#f3d27a]">3</p>
@@ -358,14 +322,18 @@ export function HomeClient({
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="text-center max-w-2xl mx-auto mb-12">
             <h2 className="text-2xl sm:text-3xl font-bold text-[#0b3d2e]">
-              {t("whyChooseTitle")}
+              {lang === "ur" ? "آن لائن داخلے کا آسان طریقہ" : lang === "ar" ? "خطوات القبول عبر الإنترنت" : "Simple 3-Step Admission Process"}
             </h2>
             <p className="text-sm sm:text-base text-[#53665e] mt-2">
-              {t("whyChooseSub")}
+              {lang === "ur"
+                ? "صرف چند منٹوں میں آن لائن فارم جمع کروائیں — سپر ایڈمن فوراً جائزہ لے کر آپ سے رابطہ کریں گے۔"
+                : lang === "ar"
+                  ? "أرسل طلب القبول عبر الإنترنت في دقائق معدودة وسيتواصل معك المدير العام مباشرة."
+                  : "Submit your admission application online in minutes — our Super Admin reviews and contacts you directly."}
             </p>
           </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {portals.map((p) => {
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            {admissionSteps.map((p) => {
               const Icon = p.icon;
               return (
                 <div
@@ -380,6 +348,12 @@ export function HomeClient({
                 </div>
               );
             })}
+          </div>
+          <div className="mt-10 text-center">
+            <Link href="/admissions" className="btn-primary !px-7 !py-3 text-sm sm:text-base">
+              <span>{t("applyNow")}</span>
+              <ArrowRight className={`h-4 w-4 ${dir === "rtl" ? "rotate-180" : ""}`} />
+            </Link>
           </div>
         </div>
       </section>

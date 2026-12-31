@@ -49,14 +49,14 @@ export function PublicFooter({ settings }: { settings: InstitutionSettings }) {
 
           <div>
             <h4 className="text-sm font-bold text-[#e2b955] uppercase tracking-wider mb-4">
-              LMS Portals
+              {lang === "ur" ? "داخلہ اور لنکس" : lang === "ar" ? "القبول والروابط" : "Admissions & Links"}
             </h4>
             <ul className="space-y-2.5 text-sm text-white/80">
-              <li><Link href="/login" className="hover:text-white transition-colors">Student Portal</Link></li>
-              <li><Link href="/login" className="hover:text-white transition-colors">Teacher Portal</Link></li>
-              <li><Link href="/login" className="hover:text-white transition-colors">Parent Portal</Link></li>
-              <li><Link href="/login" className="hover:text-white transition-colors">Accountant Portal</Link></li>
-              <li><Link href="/login" className="hover:text-white transition-colors">Admin & Super Admin</Link></li>
+              <li><Link href="/admissions" className="hover:text-white transition-colors">{t("navAdmissions")}</Link></li>
+              <li><Link href="/courses" className="hover:text-white transition-colors">{t("navCourses")}</Link></li>
+              <li><Link href="/about" className="hover:text-white transition-colors">{t("navAbout")}</Link></li>
+              <li><Link href="/contact" className="hover:text-white transition-colors">{t("navContact")}</Link></li>
+              <li><Link href="/login" className="hover:text-white transition-colors">Super Admin Panel</Link></li>
             </ul>
           </div>
 

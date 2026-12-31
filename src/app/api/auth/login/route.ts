@@ -69,6 +69,13 @@ export async function POST(req: Request) {
       );
     }
 
+    if (String(user.role).trim().toLowerCase() !== "super_admin") {
+      return NextResponse.json(
+        { error: "Access restricted to Super Admin only." },
+        { status: 403 }
+      );
+    }
+
     const status = String(user.account_status || (user.is_active ? "ACTIVE" : "SUSPENDED")).toUpperCase();
     if (status === "PENDING_APPROVAL") {
       console.warn("[auth/login] BLOCKED", { reason: "not_approved", identifier, role: user.role });

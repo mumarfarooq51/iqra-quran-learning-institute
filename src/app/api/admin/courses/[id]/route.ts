@@ -46,7 +46,7 @@ export async function GET(
   _req: Request,
   context: { params: Promise<{ id: string }> }
 ) {
-  const auth = await requireApiAuth(["admin", "super_admin", "department_head", "teacher"]);
+  const auth = await requireApiAuth(["super_admin"]);
   if ("error" in auth) return auth.error;
 
   const { id } = await context.params;
@@ -54,16 +54,6 @@ export async function GET(
   if (!courseId) return NextResponse.json({ error: "Invalid course ID" }, { status: 400 });
 
   const db = await getDb();
-  if (auth.user.role === "teacher") {
-    const allowed = await db
-      .prepare(
-        `SELECT 1 FROM courses WHERE id = ? AND (assigned_teacher_id = ? OR EXISTS (SELECT 1 FROM classes cl WHERE cl.course_id = ? AND cl.teacher_id = ?))`
-      )
-      .get(courseId, auth.user.id, courseId, auth.user.id);
-    if (!allowed) {
-      return NextResponse.json({ error: "Forbidden: you are not assigned to this course." }, { status: 403 });
-    }
-  }
 
   const course = await db
     .prepare(
@@ -112,7 +102,7 @@ export async function PATCH(
   req: Request,
   context: { params: Promise<{ id: string }> }
 ) {
-  const auth = await requireApiAuth(["admin", "super_admin", "department_head"]);
+  const auth = await requireApiAuth(["super_admin"]);
   if ("error" in auth) return auth.error;
 
   const { id } = await context.params;
@@ -230,7 +220,7 @@ export async function DELETE(
   _req: Request,
   context: { params: Promise<{ id: string }> }
 ) {
-  const auth = await requireApiAuth(["admin", "super_admin"]);
+  const auth = await requireApiAuth(["super_admin"]);
   if ("error" in auth) return auth.error;
 
   const { id } = await context.params;
@@ -238,16 +228,6 @@ export async function DELETE(
   if (!courseId) return NextResponse.json({ error: "Invalid course ID" }, { status: 400 });
 
   const db = await getDb();
-  if (auth.user.role === "teacher") {
-    const allowed = await db
-      .prepare(
-        `SELECT 1 FROM courses WHERE id = ? AND (assigned_teacher_id = ? OR EXISTS (SELECT 1 FROM classes cl WHERE cl.course_id = ? AND cl.teacher_id = ?))`
-      )
-      .get(courseId, auth.user.id, courseId, auth.user.id);
-    if (!allowed) {
-      return NextResponse.json({ error: "Forbidden: you are not assigned to this course." }, { status: 403 });
-    }
-  }
 
   const course = await db.prepare("SELECT id, title_en FROM courses WHERE id = ?").get(courseId) as { id: number; title_en: string } | undefined;
   if (!course) return NextResponse.json({ error: "Course not found" }, { status: 404 });

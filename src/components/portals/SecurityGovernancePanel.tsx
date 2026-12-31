@@ -39,10 +39,10 @@ export function SecurityGovernancePanel({
     setLoading(true);
     try {
       const [uRes, tfaRes] = await Promise.all([
-        fetch("/api/super-admin/users"),
+        mode === "2fa" ? Promise.resolve(null) : fetch("/api/super-admin/users"),
         mode === "2fa" ? fetch("/api/super-admin/security/2fa") : Promise.resolve(null),
       ]);
-      if (uRes.ok) setData(await uRes.json());
+      if (uRes && uRes.ok) setData(await uRes.json());
       if (tfaRes && tfaRes.ok) {
         const j = await tfaRes.json();
         setTwoFaEnabled(Boolean(j.enabled));

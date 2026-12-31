@@ -8,7 +8,7 @@ export async function GET(
   _req: Request,
   context: { params: Promise<{ id: string }> }
 ) {
-  const auth = await requireApiAuth(["admin", "super_admin", "department_head"]);
+  const auth = await requireApiAuth(["super_admin"]);
   if ("error" in auth) return auth.error;
 
   const courseId = Number((await context.params).id);
@@ -49,7 +49,7 @@ export async function POST(
   req: Request,
   context: { params: Promise<{ id: string }> }
 ) {
-  const auth = await requireApiAuth(["admin", "super_admin", "department_head"]);
+  const auth = await requireApiAuth(["super_admin"]);
   if ("error" in auth) return auth.error;
 
   const courseId = Number((await context.params).id);
@@ -94,7 +94,7 @@ export async function DELETE(
   req: Request,
   context: { params: Promise<{ id: string }> }
 ) {
-  const auth = await requireApiAuth(["admin", "super_admin", "department_head"]);
+  const auth = await requireApiAuth(["super_admin"]);
   if ("error" in auth) return auth.error;
 
   const courseId = Number((await context.params).id);

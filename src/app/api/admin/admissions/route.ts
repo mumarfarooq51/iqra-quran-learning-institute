@@ -17,7 +17,7 @@ const decisionSchema = z.object({
 });
 
 export async function PATCH(req: Request) {
-  const auth = await requireApiAuth(["admin", "super_admin", "department_head"]);
+  const auth = await requireApiAuth(["super_admin"]);
   if ("error" in auth) return auth.error;
 
   const parsed = decisionSchema.safeParse(await req.json());

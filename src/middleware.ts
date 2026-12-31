@@ -4,22 +4,10 @@ const SESSION_COOKIE = "iqra_session";
 
 const ROLE_HOME: Record<string, string> = {
   super_admin: "/portal/super-admin",
-  admin: "/portal/admin",
-  teacher: "/portal/teacher",
-  student: "/portal/student",
-  parent: "/portal/parent",
-  accountant: "/portal/accountant",
-  librarian: "/portal/student",
-  department_head: "/portal/admin",
 };
 
 const PORTAL_ALLOWED_ROLES: Array<{ prefix: string; roles: string[] }> = [
   { prefix: "/portal/super-admin", roles: ["super_admin"] },
-  { prefix: "/portal/admin", roles: ["admin", "super_admin", "department_head"] },
-  { prefix: "/portal/teacher", roles: ["teacher", "admin", "super_admin"] },
-  { prefix: "/portal/accountant", roles: ["accountant", "admin", "super_admin"] },
-  { prefix: "/portal/parent", roles: ["parent", "admin", "super_admin"] },
-  { prefix: "/portal/student", roles: ["student", "librarian", "admin", "super_admin"] },
 ];
 
 function base64UrlToUint8Array(base64Url: string): Uint8Array {
