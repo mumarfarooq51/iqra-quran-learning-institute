@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getDb, toPlain } from "@/db";
 import { requireApiAuth } from "@/lib/auth";
@@ -303,5 +304,8 @@ export async function POST(req: Request) {
     `Created course "${d.titleEn}" (${d.status}).`
   );
 
+  revalidatePath("/");
+  revalidatePath("/courses");
+  revalidatePath("/admissions");
   return NextResponse.json({ ok: true, id: newId, slug: finalSlug, code: finalCode }, { status: 201 });
 }

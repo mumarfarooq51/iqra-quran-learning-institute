@@ -181,7 +181,7 @@ export function CourseManager({
         page: String(page),
         limit: "8",
       });
-      const res = await fetch(`/api/admin/courses?${qs.toString()}`);
+      const res = await fetch(`/api/admin/courses?${qs.toString()}`, { cache: "no-store" });
       if (res.ok) setData(await res.json());
     } finally {
       setLoading(false);

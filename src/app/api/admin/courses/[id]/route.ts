@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getDb, toPlain } from "@/db";
 import { requireApiAuth } from "@/lib/auth";
@@ -123,16 +124,25 @@ export async function PATCH(
   if (d.action === "publish") {
     await db.prepare("UPDATE courses SET status = 'published', is_active = 1, updated_at = datetime('now') WHERE id = ?").run(courseId);
     await logAudit(auth.user, "COURSE_PUBLISHED", "course", courseId, `Published course "${existing.title_en}".`);
+    revalidatePath("/");
+    revalidatePath("/courses");
+    revalidatePath("/admissions");
     return NextResponse.json({ ok: true, status: "published" });
   }
   if (d.action === "unpublish") {
     await db.prepare("UPDATE courses SET status = 'draft', is_active = 1, updated_at = datetime('now') WHERE id = ?").run(courseId);
     await logAudit(auth.user, "COURSE_UNPUBLISHED", "course", courseId, `Unpublished course "${existing.title_en}" to draft.`);
+    revalidatePath("/");
+    revalidatePath("/courses");
+    revalidatePath("/admissions");
     return NextResponse.json({ ok: true, status: "draft" });
   }
   if (d.action === "archive") {
     await db.prepare("UPDATE courses SET status = 'archived', is_active = 0, updated_at = datetime('now') WHERE id = ?").run(courseId);
     await logAudit(auth.user, "COURSE_ARCHIVED", "course", courseId, `Archived course "${existing.title_en}".`);
+    revalidatePath("/");
+    revalidatePath("/courses");
+    revalidatePath("/admissions");
     return NextResponse.json({ ok: true, status: "archived" });
   }
 
@@ -213,6 +223,9 @@ export async function PATCH(
   );
 
   await logAudit(auth.user, "COURSE_UPDATED", "course", courseId, `Updated course "${d.titleEn || existing.title_en}".`);
+  revalidatePath("/");
+  revalidatePath("/courses");
+  revalidatePath("/admissions");
   return NextResponse.json({ ok: true, slug: nextSlug });
 }
 
@@ -265,5 +278,8 @@ export async function DELETE(
     courseId,
     `Deleted course "${course.title_en}"${force ? " (force)" : ""}.`
   );
+  revalidatePath("/");
+  revalidatePath("/courses");
+  revalidatePath("/admissions");
   return NextResponse.json({ ok: true });
 }

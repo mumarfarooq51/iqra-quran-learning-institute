@@ -88,8 +88,8 @@ export function AdminPortal({
     setError(null);
     try {
       const [res, sRes] = await Promise.all([
-        fetch("/api/admin/overview"),
-        fetch("/api/super-admin/settings"),
+        fetch("/api/admin/overview", { cache: "no-store" }),
+        fetch("/api/super-admin/settings", { cache: "no-store" }),
       ]);
       if (res.status === 401) {
         window.location.assign("/login?expired=1");
