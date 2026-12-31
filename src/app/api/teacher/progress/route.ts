@@ -35,6 +35,12 @@ export async function POST(req: Request) {
     if (!owns) {
       return NextResponse.json({ error: "You are not assigned to this class." }, { status: 403 });
     }
+    const enrolled = db
+      .prepare("SELECT id FROM enrollments WHERE class_id = ? AND student_id = ? AND status = 'active'")
+      .get(parsed.data.classId, parsed.data.studentId);
+    if (!enrolled) {
+      return NextResponse.json({ error: "Forbidden: student is not enrolled in your assigned class." }, { status: 403 });
+    }
   }
 
   const res = db

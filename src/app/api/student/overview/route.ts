@@ -4,7 +4,7 @@ import { requireApiAuth } from "@/lib/auth";
 import { getInstitutionSettings } from "@/lib/settings";
 
 export async function GET() {
-  const auth = await requireApiAuth(["student", "super_admin", "admin"]);
+  const auth = await requireApiAuth(["student", "librarian", "super_admin", "admin"]);
   if ("error" in auth) return auth.error;
 
   const db = getDb();
@@ -101,6 +101,19 @@ export async function GET() {
     )
     .all();
 
+  const notifications = db
+    .prepare("SELECT * FROM notifications WHERE user_id = ? ORDER BY created_at DESC LIMIT 15")
+    .all(studentId);
+
+  const recentActivities = db
+    .prepare(
+      `SELECT id, action, entity_type, details, created_at
+       FROM audit_logs
+       WHERE user_id = ?
+       ORDER BY created_at DESC, id DESC LIMIT 15`
+    )
+    .all(studentId);
+
   const pendingBalance = invoices
     .filter((i) => i.status !== "cancelled")
     .reduce((sum, i) => sum + Math.max(0, i.total_amount - i.paid_amount), 0);
@@ -122,5 +135,7 @@ export async function GET() {
     payments,
     certificates,
     announcements,
+    notifications,
+    recentActivities,
   });
 }

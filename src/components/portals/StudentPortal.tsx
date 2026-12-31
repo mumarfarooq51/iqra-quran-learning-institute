@@ -18,6 +18,7 @@ import { PortalShell, type PortalNavItem } from "@/components/layout/PortalShell
 import { StatCard } from "@/components/ui/StatCard";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { Modal } from "@/components/ui/Modal";
+import { ActivityFeed } from "@/components/ui/ActivityFeed";
 import { useLanguage } from "@/lib/i18n/context";
 import { useToast } from "@/components/ui/Toast";
 import { formatCurrency, formatDate, pickLang } from "@/lib/utils";
@@ -40,6 +41,8 @@ interface StudentData {
   payments: Array<Record<string, unknown>>;
   certificates: Array<Record<string, unknown>>;
   announcements: Array<Record<string, unknown>>;
+  notifications?: Array<Record<string, unknown>>;
+  recentActivities?: Array<Record<string, unknown>>;
 }
 
 export function StudentPortal({ user }: { user: SessionUser }) {
@@ -183,6 +186,11 @@ export function StudentPortal({ user }: { user: SessionUser }) {
                   </div>
                 </div>
               </div>
+
+              <ActivityFeed
+                activities={data.recentActivities as never}
+                notifications={data.notifications as never}
+              />
             </>
           )}
 

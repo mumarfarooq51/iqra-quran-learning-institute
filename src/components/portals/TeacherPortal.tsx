@@ -16,6 +16,7 @@ import { PortalShell, type PortalNavItem } from "@/components/layout/PortalShell
 import { StatCard } from "@/components/ui/StatCard";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { Modal } from "@/components/ui/Modal";
+import { ActivityFeed } from "@/components/ui/ActivityFeed";
 import { CourseManager } from "@/components/portals/CourseManager";
 import { useLanguage } from "@/lib/i18n/context";
 import { useToast } from "@/components/ui/Toast";
@@ -35,6 +36,8 @@ interface TeacherData {
   recentAttendance: Array<Record<string, unknown>>;
   assignments: Array<Record<string, unknown>>;
   submissions: Array<Record<string, unknown>>;
+  notifications?: Array<Record<string, unknown>>;
+  recentActivities?: Array<Record<string, unknown>>;
 }
 
 export function TeacherPortal({ user }: { user: SessionUser }) {
@@ -272,6 +275,11 @@ export function TeacherPortal({ user }: { user: SessionUser }) {
                   ))}
                 </div>
               </div>
+
+              <ActivityFeed
+                activities={data.recentActivities as never}
+                notifications={data.notifications as never}
+              />
             </>
           )}
 

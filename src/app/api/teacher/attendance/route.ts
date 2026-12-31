@@ -42,6 +42,19 @@ export async function POST(req: Request) {
     DO UPDATE SET status = excluded.status, remarks = excluded.remarks, marked_by = excluded.marked_by
   `);
 
+  const checkEnrolled = db.prepare(
+    "SELECT id FROM enrollments WHERE class_id = ? AND student_id = ? AND status = 'active'"
+  );
+
+  for (const r of parsed.data.records) {
+    if (auth.user.role === "teacher" && !checkEnrolled.get(parsed.data.classId, r.studentId)) {
+      return NextResponse.json(
+        { error: `Forbidden: student #${r.studentId} is not enrolled in this class.` },
+        { status: 403 }
+      );
+    }
+  }
+
   for (const r of parsed.data.records) {
     upsert.run(
       parsed.data.classId,

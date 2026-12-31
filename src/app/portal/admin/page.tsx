@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 export default async function AdminPortalPage() {
   const user = await getSessionUser();
   if (!user) redirect("/login");
-  if (!["admin", "super_admin"].includes(user.role)) {
+  if (!["admin", "super_admin", "department_head"].includes(user.role)) {
     redirect(ROLE_HOME[user.role]);
   }
   return <AdminPortal user={user} isSuperAdmin={false} />;

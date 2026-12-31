@@ -106,6 +106,27 @@ export async function GET() {
     )
     .all();
 
+  const notifications = db
+    .prepare("SELECT * FROM notifications WHERE user_id = ? ORDER BY created_at DESC LIMIT 15")
+    .all(auth.user.id);
+
+  const recentActivities = isTeacher
+    ? db
+        .prepare(
+          `SELECT id, action, entity_type, details, created_at
+           FROM audit_logs
+           WHERE user_id = ?
+           ORDER BY created_at DESC, id DESC LIMIT 20`
+        )
+        .all(auth.user.id)
+    : db
+        .prepare(
+          `SELECT id, action, entity_type, details, created_at
+           FROM audit_logs
+           ORDER BY created_at DESC, id DESC LIMIT 20`
+        )
+        .all();
+
   const uniqueStudents = new Set((students as Array<{ student_id: number }>).map((s) => s.student_id)).size;
   const pendingGrading = (submissions as Array<{ status: string }>).filter((s) => s.status === "submitted").length;
 
@@ -123,5 +144,7 @@ export async function GET() {
     assignments,
     submissions,
     announcements,
+    notifications,
+    recentActivities,
   });
 }

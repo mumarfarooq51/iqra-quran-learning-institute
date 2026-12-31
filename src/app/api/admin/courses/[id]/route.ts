@@ -54,6 +54,17 @@ export async function GET(
   if (!courseId) return NextResponse.json({ error: "Invalid course ID" }, { status: 400 });
 
   const db = getDb();
+  if (auth.user.role === "teacher") {
+    const allowed = db
+      .prepare(
+        `SELECT 1 FROM courses WHERE id = ? AND (assigned_teacher_id = ? OR EXISTS (SELECT 1 FROM classes cl WHERE cl.course_id = ? AND cl.teacher_id = ?))`
+      )
+      .get(courseId, auth.user.id, courseId, auth.user.id);
+    if (!allowed) {
+      return NextResponse.json({ error: "Forbidden: you are not assigned to this course." }, { status: 403 });
+    }
+  }
+
   const course = db
     .prepare(
       `SELECT c.*, u.full_name as teacher_name,
@@ -227,6 +238,17 @@ export async function DELETE(
   if (!courseId) return NextResponse.json({ error: "Invalid course ID" }, { status: 400 });
 
   const db = getDb();
+  if (auth.user.role === "teacher") {
+    const allowed = db
+      .prepare(
+        `SELECT 1 FROM courses WHERE id = ? AND (assigned_teacher_id = ? OR EXISTS (SELECT 1 FROM classes cl WHERE cl.course_id = ? AND cl.teacher_id = ?))`
+      )
+      .get(courseId, auth.user.id, courseId, auth.user.id);
+    if (!allowed) {
+      return NextResponse.json({ error: "Forbidden: you are not assigned to this course." }, { status: 403 });
+    }
+  }
+
   const course = db.prepare("SELECT id, title_en FROM courses WHERE id = ?").get(courseId) as { id: number; title_en: string } | undefined;
   if (!course) return NextResponse.json({ error: "Course not found" }, { status: 404 });
 

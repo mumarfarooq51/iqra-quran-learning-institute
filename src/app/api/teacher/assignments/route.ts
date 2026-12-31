@@ -22,6 +22,15 @@ export async function POST(req: Request) {
   }
 
   const db = getDb();
+  if (auth.user.role === "teacher") {
+    const ownsClass = db
+      .prepare("SELECT id FROM classes WHERE id = ? AND teacher_id = ?")
+      .get(parsed.data.classId, auth.user.id);
+    if (!ownsClass) {
+      return NextResponse.json({ error: "Forbidden: you are not assigned to this class." }, { status: 403 });
+    }
+  }
+
   const res = db
     .prepare(
       `INSERT INTO assignments (class_id, teacher_id, title, description, due_date, max_marks)
@@ -57,6 +66,20 @@ export async function PATCH(req: Request) {
   }
 
   const db = getDb();
+  if (auth.user.role === "teacher") {
+    const ownsSubmission = db
+      .prepare(
+        `SELECT s.id FROM submissions s
+         JOIN assignments a ON a.id = s.assignment_id
+         JOIN classes cl ON cl.id = a.class_id
+         WHERE s.id = ? AND cl.teacher_id = ?`
+      )
+      .get(parsed.data.submissionId, auth.user.id);
+    if (!ownsSubmission) {
+      return NextResponse.json({ error: "Forbidden: this submission is not in your assigned classes." }, { status: 403 });
+    }
+  }
+
   db.prepare(
     `UPDATE submissions
      SET marks = ?, feedback = ?, status = ?, graded_by = ?, graded_at = datetime('now')

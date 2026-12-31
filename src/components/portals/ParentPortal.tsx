@@ -14,6 +14,7 @@ import {
 import { PortalShell, type PortalNavItem } from "@/components/layout/PortalShell";
 import { StatCard } from "@/components/ui/StatCard";
 import { StatusBadge } from "@/components/ui/StatusBadge";
+import { ActivityFeed } from "@/components/ui/ActivityFeed";
 import { useLanguage } from "@/lib/i18n/context";
 import { useToast } from "@/components/ui/Toast";
 import { formatCurrency, formatDate } from "@/lib/utils";
@@ -35,6 +36,8 @@ interface ParentData {
   assignments?: Array<Record<string, unknown>>;
   invoices?: Array<Record<string, unknown>>;
   payments?: Array<Record<string, unknown>>;
+  notifications?: Array<Record<string, unknown>>;
+  recentActivities?: Array<Record<string, unknown>>;
 }
 
 export function ParentPortal({ user }: { user: SessionUser }) {
@@ -177,6 +180,12 @@ export function ParentPortal({ user }: { user: SessionUser }) {
                   ))}
                 </div>
               </div>
+
+              <ActivityFeed
+                activities={data.recentActivities as never}
+                notifications={data.notifications as never}
+                title={activeChild ? `Recent Activity — ${activeChild.full_name}` : undefined}
+              />
             </>
           )}
 

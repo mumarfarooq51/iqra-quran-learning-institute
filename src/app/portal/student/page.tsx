@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 export default async function StudentPortalPage() {
   const user = await getSessionUser();
   if (!user) redirect("/login");
-  if (!["student", "admin", "super_admin"].includes(user.role)) {
+  if (!["student", "librarian", "admin", "super_admin"].includes(user.role)) {
     redirect(ROLE_HOME[user.role]);
   }
   return <StudentPortal user={user} />;

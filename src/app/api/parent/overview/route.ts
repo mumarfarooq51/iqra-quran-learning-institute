@@ -25,10 +25,15 @@ export async function GET(req: Request) {
   }
 
   const { searchParams } = new URL(req.url);
-  const requestedId = Number(searchParams.get("childId"));
-  const activeChildId = children.some((c) => c.id === requestedId)
-    ? requestedId
-    : children[0].id;
+  const rawChildId = searchParams.get("childId");
+  const requestedId = rawChildId ? Number(rawChildId) : NaN;
+  if (rawChildId && (!Number.isInteger(requestedId) || !children.some((c) => c.id === requestedId))) {
+    return NextResponse.json(
+      { error: "Forbidden: you can only access records for your own linked children." },
+      { status: 403 }
+    );
+  }
+  const activeChildId = Number.isInteger(requestedId) ? requestedId : children[0].id;
 
   const enrollments = db
     .prepare(
@@ -114,6 +119,19 @@ export async function GET(req: Request) {
     )
     .all();
 
+  const notifications = db
+    .prepare("SELECT * FROM notifications WHERE user_id = ? ORDER BY created_at DESC LIMIT 15")
+    .all(auth.user.id);
+
+  const recentActivities = db
+    .prepare(
+      `SELECT id, action, entity_type, details, created_at
+       FROM audit_logs
+       WHERE user_id = ? OR user_id = ?
+       ORDER BY created_at DESC, id DESC LIMIT 15`
+    )
+    .all(auth.user.id, activeChildId);
+
   const feeBalance = invoices
     .filter((i) => i.status !== "cancelled")
     .reduce((sum, i) => sum + Math.max(0, i.total_amount - i.paid_amount), 0);
@@ -136,5 +154,7 @@ export async function GET(req: Request) {
     payments,
     certificates,
     announcements,
+    notifications,
+    recentActivities,
   });
 }
