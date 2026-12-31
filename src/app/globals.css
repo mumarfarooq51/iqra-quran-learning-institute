@@ -23,6 +23,30 @@ html {
   scroll-behavior: smooth;
   background-color: #fafaf7;
   color: #13211b;
+  overflow-x: clip;
+}
+
+body {
+  overflow-x: clip;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+a,
+button {
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
+/* Remove stray focus borders/outlines while preserving subtle accessible focus ring */
+button:focus,
+a:focus {
+  outline: none;
+}
+
+button:focus-visible,
+a:focus-visible {
+  box-shadow: 0 0 0 2px rgba(15, 81, 60, 0.35);
 }
 
 html[lang="ar"] body {
@@ -108,20 +132,20 @@ html[lang="ur"] .btn-gold {
     url("data:image/svg+xml,%3Csvg width='64' height='64' viewBox='0 0 64 64' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' stroke='%230f513c' stroke-opacity='0.05' stroke-width='0.8'%3E%3Cpath d='M32 4 L39 25 L60 32 L39 39 L32 60 L25 39 L4 32 L25 25 Z'/%3E%3Ccircle cx='32' cy='32' r='8'/%3E%3C/g%3E%3C/svg%3E");
 }
 
-/* Custom sleek scrollbars */
+/* Custom minimal scrollbars (hidden clutter, sleek thumb only when actually scrolling) */
 ::-webkit-scrollbar {
-  width: 7px;
-  height: 7px;
+  width: 6px;
+  height: 6px;
 }
 ::-webkit-scrollbar-track {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: #c7d4ce;
+  background: rgba(15, 81, 60, 0.18);
   border-radius: 999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #9bb1a7;
+  background: rgba(15, 81, 60, 0.35);
 }
 
 /* Smooth print view for receipts & reports */

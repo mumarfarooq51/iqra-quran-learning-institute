@@ -43,6 +43,7 @@ interface StudentData {
   announcements: Array<Record<string, unknown>>;
   notifications?: Array<Record<string, unknown>>;
   recentActivities?: Array<Record<string, unknown>>;
+  studyMaterials?: Array<Record<string, unknown>>;
 }
 
 export function StudentPortal({ user }: { user: SessionUser }) {
@@ -51,15 +52,28 @@ export function StudentPortal({ user }: { user: SessionUser }) {
   const [tab, setTab] = useState("overview");
   const [data, setData] = useState<StudentData | null>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [submitModal, setSubmitModal] = useState<Record<string, unknown> | null>(null);
   const [submissionText, setSubmissionText] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
+    setError(null);
     try {
       const res = await fetch("/api/student/overview");
-      if (res.ok) setData(await res.json());
+      if (res.status === 401) {
+        window.location.assign("/login?expired=1");
+        return;
+      }
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        setError(body.error || "Unable to load your Student Portal data.");
+        return;
+      }
+      setData(await res.json());
+    } catch {
+      setError("Network error while loading your dashboard. Please retry.");
     } finally {
       setLoading(false);
     }
@@ -118,7 +132,15 @@ export function StudentPortal({ user }: { user: SessionUser }) {
       title={t("brandShort") + " — " + (lang === "ur" ? "طالب علم پورٹل" : lang === "ar" ? "بوابة الطالب" : "Student Portal")}
       subtitle={data?.settings.academic_term || "Active Academic Term"}
     >
-      {loading || !data ? (
+      {error ? (
+        <div className="card-elevated p-8 text-center space-y-3">
+          <p className="text-sm font-semibold text-rose-700">{error}</p>
+          <div className="flex justify-center gap-2">
+            <button type="button" onClick={load} className="btn-primary !py-2 !text-xs">Retry</button>
+            <a href="/login?expired=1" className="btn-outline !py-2 !text-xs">Sign In Again</a>
+          </div>
+        </div>
+      ) : loading || !data ? (
         <div className="py-16 text-center text-sm text-[#53665e]">{t("loading")}</div>
       ) : (
         <div className="space-y-6">
@@ -195,41 +217,82 @@ export function StudentPortal({ user }: { user: SessionUser }) {
           )}
 
           {tab === "courses" && (
-            <div className="grid md:grid-cols-2 gap-5">
-              {data.enrollments.map((en) => (
-                <div key={String(en.id)} className="card-elevated p-6 space-y-3">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold uppercase px-2.5 py-1 rounded-full bg-[#e7f3ee] text-[#0b3d2e]">
-                      {String(en.code)}
-                    </span>
-                    <StatusBadge status={String(en.status)} />
+            <div className="space-y-6">
+              <div className="grid md:grid-cols-2 gap-5">
+                {data.enrollments.map((en) => (
+                  <div key={String(en.id)} className="card-elevated p-6 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-bold uppercase px-2.5 py-1 rounded-full bg-[#e7f3ee] text-[#0b3d2e]">
+                        {String(en.code)}
+                      </span>
+                      <StatusBadge status={String(en.status)} />
+                    </div>
+                    <h3 className="text-lg font-bold text-[#0b3d2e]">
+                      {pickLang(lang, {
+                        en: String(en.title_en),
+                        ur: String(en.title_ur),
+                        ar: String(en.title_ar),
+                      })}
+                    </h3>
+                    <p className="text-sm text-[#53665e]">{String(en.class_name)}</p>
+                    <div className="text-xs text-[#42554d] space-y-1 pt-2 border-t border-[#eef3f0]">
+                      <p><strong>Instructor:</strong> {String(en.teacher_name || "Assigned soon")}</p>
+                      <p><strong>Schedule:</strong> {String(en.schedule_days)} • {String(en.schedule_time)} ({String(en.timezone)})</p>
+                      <p><strong>Enrolled:</strong> {formatDate(String(en.enrolled_at), lang)}</p>
+                    </div>
+                    {Boolean(en.meeting_link) && (
+                      <a
+                        href={String(en.meeting_link)}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="btn-primary !py-2 !text-xs w-full sm:w-auto"
+                      >
+                        <ExternalLink className="h-3.5 w-3.5" />
+                        <span>Join Live Classroom</span>
+                      </a>
+                    )}
                   </div>
-                  <h3 className="text-lg font-bold text-[#0b3d2e]">
-                    {pickLang(lang, {
-                      en: String(en.title_en),
-                      ur: String(en.title_ur),
-                      ar: String(en.title_ar),
-                    })}
-                  </h3>
-                  <p className="text-sm text-[#53665e]">{String(en.class_name)}</p>
-                  <div className="text-xs text-[#42554d] space-y-1 pt-2 border-t border-[#eef3f0]">
-                    <p><strong>Instructor:</strong> {String(en.teacher_name || "Assigned soon")}</p>
-                    <p><strong>Schedule:</strong> {String(en.schedule_days)} • {String(en.schedule_time)} ({String(en.timezone)})</p>
-                    <p><strong>Enrolled:</strong> {formatDate(String(en.enrolled_at), lang)}</p>
+                ))}
+                {data.enrollments.length === 0 && (
+                  <div className="card-elevated p-8 text-center text-sm text-[#53665e] md:col-span-2">
+                    You are not enrolled in any active courses yet. Contact administration to be assigned to a class batch.
                   </div>
-                  {Boolean(en.meeting_link) && (
-                    <a
-                      href={String(en.meeting_link)}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="btn-primary !py-2 !text-xs w-full sm:w-auto"
-                    >
-                      <ExternalLink className="h-3.5 w-3.5" />
-                      <span>Join Live Classroom</span>
-                    </a>
-                  )}
+                )}
+              </div>
+
+              {(data.studyMaterials || []).length > 0 && (
+                <div className="space-y-4">
+                  <h2 className="text-base font-bold text-[#0b3d2e]">Course Study Materials & Lessons</h2>
+                  {(data.studyMaterials || []).map((sec) => (
+                    <div key={String(sec.id)} className="card-elevated overflow-hidden">
+                      <div className="bg-[#e7f3ee] px-5 py-3 flex items-center justify-between gap-2">
+                        <div>
+                          <p className="text-[11px] font-bold uppercase text-[#0f513c]">{String(sec.course_title)}</p>
+                          <h3 className="text-sm font-bold text-[#0b3d2e]">{String(sec.title)}</h3>
+                        </div>
+                      </div>
+                      <div className="divide-y divide-[#eef3f0]">
+                        {((sec.lessons as Array<Record<string, unknown>>) || []).map((les) => (
+                          <div key={String(les.id)} className="px-5 py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
+                            <div>
+                              <p className="font-semibold text-[#0b3d2e]">{String(les.title)}</p>
+                              <p className="text-[#53665e] capitalize">
+                                {String(les.lesson_type)} {les.duration_minutes ? `• ${String(les.duration_minutes)} min` : ""}
+                              </p>
+                              {Boolean(les.content_text) && <p className="text-[#42554d] mt-0.5">{String(les.content_text)}</p>}
+                            </div>
+                            {Boolean(les.resource_url) && (
+                              <a href={String(les.resource_url)} target="_blank" rel="noreferrer" className="btn-outline !py-1 !px-2.5 !text-xs">
+                                <ExternalLink className="h-3 w-3" /> Open Resource
+                              </a>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
                 </div>
-              ))}
+              )}
             </div>
           )}
 

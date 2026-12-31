@@ -46,6 +46,7 @@ export function TeacherPortal({ user }: { user: SessionUser }) {
   const [tab, setTab] = useState("overview");
   const [data, setData] = useState<TeacherData | null>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   // Attendance form state
   const [attClassId, setAttClassId] = useState("");
@@ -92,18 +93,28 @@ export function TeacherPortal({ user }: { user: SessionUser }) {
 
   const load = useCallback(async () => {
     setLoading(true);
+    setError(null);
     try {
       const res = await fetch("/api/teacher/overview");
-      if (res.ok) {
-        const json = (await res.json()) as TeacherData;
-        setData(json);
-        const firstId = json.classes[0] ? String(json.classes[0].id) : "";
-        if (firstId) {
-          setAttClassId((prev) => prev || firstId);
-          setProgForm((f) => (f.classId ? f : { ...f, classId: firstId }));
-          setAssignForm((f) => (f.classId ? f : { ...f, classId: firstId }));
-        }
+      if (res.status === 401) {
+        window.location.assign("/login?expired=1");
+        return;
       }
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        setError(body.error || "Unable to load Teacher Portal data.");
+        return;
+      }
+      const json = (await res.json()) as TeacherData;
+      setData(json);
+      const firstId = json.classes[0] ? String(json.classes[0].id) : "";
+      if (firstId) {
+        setAttClassId((prev) => prev || firstId);
+        setProgForm((f) => (f.classId ? f : { ...f, classId: firstId }));
+        setAssignForm((f) => (f.classId ? f : { ...f, classId: firstId }));
+      }
+    } catch {
+      setError("Network error while loading your Teacher Dashboard. Please retry.");
     } finally {
       setLoading(false);
     }
@@ -223,7 +234,15 @@ export function TeacherPortal({ user }: { user: SessionUser }) {
         </button>
       }
     >
-      {loading || !data ? (
+      {error ? (
+        <div className="card-elevated p-8 text-center space-y-3">
+          <p className="text-sm font-semibold text-rose-700">{error}</p>
+          <div className="flex justify-center gap-2">
+            <button type="button" onClick={load} className="btn-primary !py-2 !text-xs">Retry</button>
+            <a href="/login?expired=1" className="btn-outline !py-2 !text-xs">Sign In Again</a>
+          </div>
+        </div>
+      ) : loading || !data ? (
         <div className="py-16 text-center text-sm text-[#53665e]">{t("loading")}</div>
       ) : (
         <div className="space-y-6">

@@ -101,6 +101,33 @@ export async function GET() {
     )
     .all();
 
+  const courseIds = (enrollments as Array<{ course_id: number }>).map((e) => e.course_id);
+  const uniqueCourseIds = Array.from(new Set(courseIds));
+  let studyMaterials: Array<Record<string, unknown>> = [];
+  if (uniqueCourseIds.length > 0) {
+    const ph = uniqueCourseIds.map(() => "?").join(",");
+    const sections = db
+      .prepare(
+        `SELECT s.*, c.title_en as course_title
+         FROM course_sections s
+         JOIN courses c ON c.id = s.course_id
+         WHERE s.course_id IN (${ph})
+         ORDER BY s.course_id ASC, s.sort_order ASC, s.id ASC`
+      )
+      .all(...uniqueCourseIds) as Array<Record<string, unknown>>;
+    const lessons = db
+      .prepare(
+        `SELECT * FROM course_lessons
+         WHERE course_id IN (${ph})
+         ORDER BY sort_order ASC, id ASC`
+      )
+      .all(...uniqueCourseIds) as Array<Record<string, unknown>>;
+    studyMaterials = sections.map((sec) => ({
+      ...sec,
+      lessons: lessons.filter((l) => l.section_id === sec.id),
+    }));
+  }
+
   const notifications = db
     .prepare("SELECT * FROM notifications WHERE user_id = ? ORDER BY created_at DESC LIMIT 15")
     .all(studentId);
@@ -137,5 +164,6 @@ export async function GET() {
     announcements,
     notifications,
     recentActivities,
+    studyMaterials,
   });
 }

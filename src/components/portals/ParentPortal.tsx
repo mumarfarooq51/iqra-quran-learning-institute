@@ -50,26 +50,37 @@ export function ParentPortal({ user }: { user: SessionUser }) {
   const [msgSubject, setMsgSubject] = useState("");
   const [msgBody, setMsgBody] = useState("");
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async (cid?: number | null) => {
     setLoading(true);
+    setError(null);
     try {
       const qs = cid ? `?childId=${cid}` : "";
       const [res, mRes] = await Promise.all([
         fetch(`/api/parent/overview${qs}`),
         fetch("/api/messages"),
       ]);
-      if (res.ok) {
-        const json = (await res.json()) as ParentData;
-        setData(json);
-        if (!cid && json.selectedChildId) {
-          setChildId((prev) => prev ?? json.selectedChildId ?? null);
-        }
+      if (res.status === 401) {
+        window.location.assign("/login?expired=1");
+        return;
+      }
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        setError(body.error || "Unable to load Parent Portal data.");
+        return;
+      }
+      const json = (await res.json()) as ParentData;
+      setData(json);
+      if (!cid && json.selectedChildId) {
+        setChildId((prev) => prev ?? json.selectedChildId ?? null);
       }
       if (mRes.ok) {
         const mJson = await mRes.json();
         setMessages(mJson.messages || []);
       }
+    } catch {
+      setError("Network error while loading your Parent Dashboard. Please retry.");
     } finally {
       setLoading(false);
     }
@@ -136,7 +147,15 @@ export function ParentPortal({ user }: { user: SessionUser }) {
         ) : undefined
       }
     >
-      {loading || !data ? (
+      {error ? (
+        <div className="card-elevated p-8 text-center space-y-3">
+          <p className="text-sm font-semibold text-rose-700">{error}</p>
+          <div className="flex justify-center gap-2">
+            <button type="button" onClick={() => load(childId)} className="btn-primary !py-2 !text-xs">Retry</button>
+            <a href="/login?expired=1" className="btn-outline !py-2 !text-xs">Sign In Again</a>
+          </div>
+        </div>
+      ) : loading || !data ? (
         <div className="py-16 text-center text-sm text-[#53665e]">{t("loading")}</div>
       ) : data.children.length === 0 ? (
         <div className="card-elevated p-10 text-center text-sm text-[#53665e]">

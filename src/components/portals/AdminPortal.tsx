@@ -79,6 +79,11 @@ export function AdminPortal({
   const [tab, setTab] = useState("overview");
   const [data, setData] = useState<AdminData | null>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [linkParentId, setLinkParentId] = useState("");
+  const [linkStudentId, setLinkStudentId] = useState("");
+  const [enrollStudentId, setEnrollStudentId] = useState("");
+  const [enrollClassId, setEnrollClassId] = useState("");
   const [tableCounts, setTableCounts] = useState<Array<{ table: string; count: number }>>([]);
   const [settingsForm, setSettingsForm] = useState<Record<string, string>>({});
 
@@ -129,20 +134,30 @@ export function AdminPortal({
 
   const load = useCallback(async () => {
     setLoading(true);
+    setError(null);
     try {
       const [res, sRes] = await Promise.all([
         fetch("/api/admin/overview"),
         isSuperAdmin ? fetch("/api/super-admin/settings") : Promise.resolve(null),
       ]);
-      if (res.ok) {
-        const json = (await res.json()) as AdminData;
-        setData(json);
-        setSettingsForm(json.settings as unknown as Record<string, string>);
+      if (res.status === 401) {
+        window.location.assign("/login?expired=1");
+        return;
       }
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        setError(body.error || "Unable to load Admin Dashboard data.");
+        return;
+      }
+      const json = (await res.json()) as AdminData;
+      setData(json);
+      setSettingsForm(json.settings as unknown as Record<string, string>);
       if (sRes && sRes.ok) {
         const sJson = await sRes.json();
         setTableCounts(sJson.tableCounts || []);
       }
+    } catch {
+      setError("Network error while loading dashboard data. Please retry.");
     } finally {
       setLoading(false);
     }
@@ -357,7 +372,15 @@ export function AdminPortal({
           : "Admissions, users, academic batches & announcements"
       }
     >
-      {loading || !data ? (
+      {error ? (
+        <div className="card-elevated p-8 text-center space-y-3">
+          <p className="text-sm font-semibold text-rose-700">{error}</p>
+          <div className="flex justify-center gap-2">
+            <button type="button" onClick={load} className="btn-primary !py-2 !text-xs">Retry</button>
+            <a href="/login?expired=1" className="btn-outline !py-2 !text-xs">Sign In Again</a>
+          </div>
+        </div>
+      ) : loading || !data ? (
         <div className="py-16 text-center text-sm text-[#53665e]">{t("loading")}</div>
       ) : (
         <div className="space-y-6">
@@ -550,6 +573,89 @@ export function AdminPortal({
 
           {tab === "users" && (
             <div className="space-y-4">
+              <div className="grid lg:grid-cols-2 gap-4">
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    if (!linkParentId || !linkStudentId) return;
+                    const res = await fetch("/api/admin/users", {
+                      method: "PATCH",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({ action: "link_parent", parentId: Number(linkParentId), studentId: Number(linkStudentId) }),
+                    });
+                    if (res.ok) {
+                      toast("Parent linked to student!", "success");
+                      setLinkParentId("");
+                      setLinkStudentId("");
+                      load();
+                    } else {
+                      toast("Could not link parent.", "error");
+                    }
+                  }}
+                  className="card-elevated p-4 flex flex-wrap items-end gap-2"
+                >
+                  <div className="flex-1 min-w-[130px]">
+                    <label className="block text-[11px] font-bold text-[#0b3d2e] mb-1">Link Parent</label>
+                    <select required className="input-field !py-1.5 !text-xs" value={linkParentId} onChange={(e) => setLinkParentId(e.target.value)}>
+                      <option value="">Select parent...</option>
+                      {data.users.filter((u) => u.role === "parent").map((p) => (
+                        <option key={String(p.id)} value={String(p.id)}>{String(p.full_name)}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="flex-1 min-w-[130px]">
+                    <label className="block text-[11px] font-bold text-[#0b3d2e] mb-1">To Student</label>
+                    <select required className="input-field !py-1.5 !text-xs" value={linkStudentId} onChange={(e) => setLinkStudentId(e.target.value)}>
+                      <option value="">Select student...</option>
+                      {data.users.filter((u) => u.role === "student").map((s) => (
+                        <option key={String(s.id)} value={String(s.id)}>{String(s.full_name)}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <button type="submit" className="btn-outline !py-1.5 !px-3 !text-xs">Link Child</button>
+                </form>
+
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    if (!enrollStudentId || !enrollClassId) return;
+                    const res = await fetch("/api/admin/users", {
+                      method: "PATCH",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({ action: "enroll_student", studentId: Number(enrollStudentId), classId: Number(enrollClassId) }),
+                    });
+                    if (res.ok) {
+                      toast("Student assigned to class!", "success");
+                      setEnrollStudentId("");
+                      setEnrollClassId("");
+                      load();
+                    } else {
+                      toast("Could not enroll student.", "error");
+                    }
+                  }}
+                  className="card-elevated p-4 flex flex-wrap items-end gap-2"
+                >
+                  <div className="flex-1 min-w-[130px]">
+                    <label className="block text-[11px] font-bold text-[#0b3d2e] mb-1">Assign Student</label>
+                    <select required className="input-field !py-1.5 !text-xs" value={enrollStudentId} onChange={(e) => setEnrollStudentId(e.target.value)}>
+                      <option value="">Select student...</option>
+                      {data.users.filter((u) => u.role === "student").map((s) => (
+                        <option key={String(s.id)} value={String(s.id)}>{String(s.full_name)}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="flex-1 min-w-[130px]">
+                    <label className="block text-[11px] font-bold text-[#0b3d2e] mb-1">To Class Batch</label>
+                    <select required className="input-field !py-1.5 !text-xs" value={enrollClassId} onChange={(e) => setEnrollClassId(e.target.value)}>
+                      <option value="">Select class...</option>
+                      {data.classes.map((c) => (
+                        <option key={String(c.id)} value={String(c.id)}>{String(c.name)}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <button type="submit" className="btn-outline !py-1.5 !px-3 !text-xs">Enroll</button>
+                </form>
+              </div>
               <div className="flex justify-end">
                 <button type="button" onClick={() => setUserOpen(true)} className="btn-primary !py-2 !text-xs">
                   <Plus className="h-3.5 w-3.5" />
