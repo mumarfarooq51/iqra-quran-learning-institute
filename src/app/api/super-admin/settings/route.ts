@@ -9,9 +9,9 @@ export async function GET() {
   const auth = await requireApiAuth(["super_admin"]);
   if ("error" in auth) return auth.error;
 
-  const db = getDb();
-  const settings = getInstitutionSettings();
-  const auditLogs = db
+  const db = await getDb();
+  const settings = await getInstitutionSettings();
+  const auditLogs = await db
     .prepare("SELECT * FROM audit_logs ORDER BY created_at DESC, id DESC LIMIT 120")
     .all();
 
@@ -31,10 +31,12 @@ export async function GET() {
     "announcements",
     "audit_logs",
   ];
-  const tableCounts = tables.map((table) => ({
-    table,
-    count: (db.prepare(`SELECT COUNT(*) as c FROM ${table}`).get() as { c: number }).c,
-  }));
+  const tableCounts = await Promise.all(
+    tables.map(async (table) => ({
+      table,
+      count: ((await db.prepare(`SELECT COUNT(*) as c FROM ${table}`).get<{ c: number }>())?.c) || 0,
+    }))
+  );
 
   return NextResponse.json({ settings, auditLogs, tableCounts });
 }
@@ -71,7 +73,7 @@ export async function PUT(req: Request) {
     "founded_year",
   ]);
 
-  const db = getDb();
+  const db = await getDb();
   const upsert = db.prepare(
     "INSERT INTO settings (key, value, updated_at) VALUES (?, ?, datetime('now')) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = datetime('now')"
   );
@@ -79,11 +81,11 @@ export async function PUT(req: Request) {
   let updatedCount = 0;
   for (const [k, v] of Object.entries(parsed.data)) {
     if (allowedKeys.has(k)) {
-      upsert.run(k, v.trim());
+      await upsert.run(k, v.trim());
       updatedCount++;
     }
   }
 
-  logAudit(auth.user, "SETTINGS_UPDATED", "settings", "global", `Updated ${updatedCount} institution settings.`);
-  return NextResponse.json({ ok: true, settings: getInstitutionSettings() });
+  await logAudit(auth.user, "SETTINGS_UPDATED", "settings", "global", `Updated ${updatedCount} institution settings.`);
+  return NextResponse.json({ ok: true, settings: await getInstitutionSettings() });
 }

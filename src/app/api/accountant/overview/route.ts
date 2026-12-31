@@ -7,10 +7,10 @@ export async function GET() {
   const auth = await requireApiAuth(["accountant", "super_admin", "admin"]);
   if ("error" in auth) return auth.error;
 
-  const db = getDb();
-  const settings = getInstitutionSettings();
+  const db = await getDb();
+  const settings = await getInstitutionSettings();
 
-  const invoices = db
+  const invoices = await db
     .prepare(
       `SELECT i.*, u.full_name as student_name, u.email as student_email, c.title_en as course_title
        FROM invoices i
@@ -27,7 +27,7 @@ export async function GET() {
       course_title: string | null;
     }>;
 
-  const payments = db
+  const payments = await db
     .prepare(
       `SELECT p.*, i.invoice_number, i.billing_month, u.full_name as student_name, r.full_name as recorded_by_name
        FROM payments p
@@ -38,7 +38,7 @@ export async function GET() {
     )
     .all() as Array<{ amount: number; payment_date: string }>;
 
-  const expenses = db
+  const expenses = await db
     .prepare(
       `SELECT e.*, u.full_name as recorded_by_name
        FROM expenses e
@@ -47,11 +47,11 @@ export async function GET() {
     )
     .all() as Array<{ amount: number; category: string }>;
 
-  const students = db
+  const students = await db
     .prepare("SELECT id, full_name, email FROM users WHERE role = 'student' AND is_active = 1 ORDER BY full_name ASC")
     .all();
 
-  const courses = db
+  const courses = await db
     .prepare("SELECT id, code, title_en, monthly_fee FROM courses WHERE is_active = 1 ORDER BY id ASC")
     .all();
 

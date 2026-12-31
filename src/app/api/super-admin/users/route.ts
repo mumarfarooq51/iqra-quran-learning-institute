@@ -8,8 +8,8 @@ export async function GET() {
   const auth = await requireApiAuth(["super_admin"]);
   if ("error" in auth) return auth.error;
 
-  const db = getDb();
-  const users = db
+  const db = await getDb();
+  const users = await db
     .prepare(
       `SELECT id, email, username, full_name, role, phone, gender, country, preferred_lang,
               is_active, account_status, rejection_reason, approved_by, approved_at, created_at
@@ -18,7 +18,7 @@ export async function GET() {
     )
     .all();
 
-  const history = db
+  const history = await db
     .prepare(
       `SELECT h.*, u.full_name as user_name, u.email as user_email, u.role as user_role
        FROM approval_history h
@@ -27,7 +27,7 @@ export async function GET() {
     )
     .all();
 
-  const admissionHistory = db
+  const admissionHistory = await db
     .prepare(
       `SELECT ah.*, a.application_no, a.student_name
        FROM admission_history ah
@@ -63,8 +63,8 @@ export async function PATCH(req: Request) {
     return NextResponse.json({ error: "Super Admin cannot suspend or reject their own master account." }, { status: 400 });
   }
 
-  const db = getDb();
-  const target = db.prepare("SELECT id, email, full_name, role FROM users WHERE id = ?").get(userId) as
+  const db = await getDb();
+  const target = await db.prepare("SELECT id, email, full_name, role FROM users WHERE id = ?").get(userId) as
     | { id: number; email: string; full_name: string; role: string }
     | undefined;
   if (!target) return NextResponse.json({ error: "User not found." }, { status: 404 });
@@ -74,35 +74,35 @@ export async function PATCH(req: Request) {
   }
 
   if (action === "APPROVE") {
-    db.prepare(
+    await db.prepare(
       `UPDATE users
        SET account_status = 'ACTIVE', is_active = 1, rejection_reason = NULL,
            approved_by = ?, approved_at = datetime('now'), updated_at = datetime('now')
        WHERE id = ?`
     ).run(auth.user.id, userId);
 
-    db.prepare(
+    await db.prepare(
       "INSERT INTO notifications (user_id, title, body, type) VALUES (?, ?, ?, 'success')"
     ).run(userId, "Account Approved", "Your IQRA LMS account has been approved by Super Admin. You can now log in.");
   } else if (action === "REJECT") {
-    db.prepare(
+    await db.prepare(
       `UPDATE users
        SET account_status = 'REJECTED', is_active = 0, rejection_reason = ?,
            approved_by = ?, approved_at = datetime('now'), updated_at = datetime('now')
        WHERE id = ?`
     ).run(reason!.trim(), auth.user.id, userId);
 
-    db.prepare(
+    await db.prepare(
       "INSERT INTO notifications (user_id, title, body, type) VALUES (?, ?, ?, 'error')"
     ).run(userId, "Registration Rejected", `Reason: ${reason!.trim()}`);
   } else if (action === "SUSPEND") {
-    db.prepare(
+    await db.prepare(
       `UPDATE users
        SET account_status = 'SUSPENDED', is_active = 0, rejection_reason = ?, updated_at = datetime('now')
        WHERE id = ?`
     ).run(reason?.trim() || "Suspended by Super Admin.", userId);
   } else if (action === "ACTIVATE") {
-    db.prepare(
+    await db.prepare(
       `UPDATE users
        SET account_status = 'ACTIVE', is_active = 1, rejection_reason = NULL, updated_at = datetime('now')
        WHERE id = ?`
@@ -118,11 +118,11 @@ export async function PATCH(req: Request) {
           ? "SUSPENDED"
           : "ACTIVATED";
 
-  db.prepare(
+  await db.prepare(
     "INSERT INTO approval_history (user_id, actor_id, actor_email, action, reason) VALUES (?, ?, ?, ?, ?)"
   ).run(userId, auth.user.id, auth.user.email, historyAction, reason?.trim() || null);
 
-  logAudit(
+  await logAudit(
     auth.user,
     `USER_${historyAction}`,
     "user",

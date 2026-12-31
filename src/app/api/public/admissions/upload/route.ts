@@ -37,26 +37,29 @@ export async function POST(req: Request) {
     }
 
     const isVercel = Boolean(process.env.VERCEL);
-    const dir = isVercel
-      ? path.join("/tmp/data", "uploads", "admissions")
-      : path.join(process.cwd(), "public", "uploads", "admissions");
-    try {
-      if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
-    } catch (err) {
-      console.error("Admission upload directory creation failed:", err);
+    const buf = Buffer.from(await file.arrayBuffer());
+    const filename = `adm-${crypto.randomBytes(10).toString("hex")}${EXT_MAP[file.type] || ".bin"}`;
+
+    if (isVercel) {
+      if (file.size <= 3 * 1024 * 1024) {
+        return NextResponse.json({
+          ok: true,
+          url: `data:${file.type};base64,${buf.toString("base64")}`,
+        });
+      }
       return NextResponse.json(
-        { error: "Storage directory is not writable on this deployment." },
-        { status: 500 }
+        { error: "Please upload a file smaller than 3 MB." },
+        { status: 400 }
       );
     }
 
-    const filename = `adm-${crypto.randomBytes(10).toString("hex")}${EXT_MAP[file.type] || ".bin"}`;
-    const buf = Buffer.from(await file.arrayBuffer());
+    const dir = path.join(process.cwd(), "public", "uploads", "admissions");
+    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(path.join(dir, filename), buf);
 
     return NextResponse.json({
       ok: true,
-      url: isVercel ? `/api/uploads/admissions/${filename}` : `/uploads/admissions/${filename}`,
+      url: `/uploads/admissions/${filename}`,
     });
   } catch (err) {
     console.error("Admission upload error:", err);

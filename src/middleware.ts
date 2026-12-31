@@ -42,9 +42,13 @@ async function verifyEdgeToken(token: string): Promise<{ uid: number; role: stri
   if (parts.length !== 2) return null;
   const [encodedPayload, sig] = parts;
 
+  const configured =
+    process.env.AUTH_SECRET ||
+    process.env.JWT_SECRET ||
+    process.env.SESSION_SECRET;
   const secret =
-    process.env.SESSION_SECRET && process.env.SESSION_SECRET.length >= 16
-      ? process.env.SESSION_SECRET
+    configured && configured.length >= 16
+      ? configured
       : "iqra-dev-session-secret-change-in-production-2026";
 
   try {

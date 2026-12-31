@@ -9,17 +9,15 @@ export const LANG_COOKIE = "iqra_lang";
 
 const SESSION_DURATION_SECONDS = 60 * 60 * 24 * 7; // 7 days
 
-const globalForSecret = globalThis as unknown as { __iqraSessionSecret?: string };
-
 function getSecret(): string {
-  if (process.env.SESSION_SECRET && process.env.SESSION_SECRET.length >= 16) {
-    return process.env.SESSION_SECRET;
+  const configured =
+    process.env.AUTH_SECRET ||
+    process.env.JWT_SECRET ||
+    process.env.SESSION_SECRET;
+  if (configured && configured.length >= 16) {
+    return configured;
   }
-  if (!globalForSecret.__iqraSessionSecret) {
-    globalForSecret.__iqraSessionSecret =
-      "iqra-dev-session-secret-change-in-production-2026";
-  }
-  return globalForSecret.__iqraSessionSecret;
+  return "iqra-dev-session-secret-change-in-production-2026";
 }
 
 function base64UrlEncode(input: string): string {
@@ -37,14 +35,27 @@ function base64UrlDecode(input: string): string {
 
 interface TokenPayload {
   uid: number;
+  email?: string;
+  fullName?: string;
   role: UserRole;
+  preferredLang?: Language;
+  avatarInitials?: string;
   exp: number;
 }
 
-export function signSessionToken(userId: number, role: UserRole): string {
+export function signSessionToken(
+  userId: number,
+  role: UserRole,
+  claims?: { email?: string; fullName?: string; preferredLang?: Language; avatarInitials?: string }
+): string {
+  const normalizedRole = String(role).trim().toLowerCase() as UserRole;
   const payload: TokenPayload = {
     uid: userId,
-    role,
+    email: claims?.email,
+    fullName: claims?.fullName,
+    role: normalizedRole,
+    preferredLang: claims?.preferredLang,
+    avatarInitials: claims?.avatarInitials,
     exp: Math.floor(Date.now() / 1000) + SESSION_DURATION_SECONDS,
   };
   const encodedPayload = base64UrlEncode(JSON.stringify(payload));
@@ -90,23 +101,21 @@ export async function getSessionUser(): Promise<SessionUser | null> {
   const payload = verifySessionToken(token);
   if (!payload) return null;
 
-  const db = getDb();
-  const row = db
+  const db = await getDb();
+  const row = await db
     .prepare(
       "SELECT id, email, full_name, role, preferred_lang, avatar_initials, is_active, account_status FROM users WHERE id = ?"
     )
-    .get(payload.uid) as
-    | {
-        id: number;
-        email: string;
-        full_name: string;
-        role: UserRole;
-        preferred_lang: Language;
-        avatar_initials: string;
-        is_active: number;
-        account_status?: string;
-      }
-    | undefined;
+    .get<{
+      id: number;
+      email: string;
+      full_name: string;
+      role: UserRole;
+      preferred_lang: Language;
+      avatar_initials: string;
+      is_active: number;
+      account_status?: string;
+    }>(payload.uid);
 
   if (!row || !row.is_active || (row.account_status && row.account_status !== "ACTIVE")) {
     return null;

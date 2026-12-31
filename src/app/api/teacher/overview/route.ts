@@ -6,11 +6,11 @@ export async function GET() {
   const auth = await requireApiAuth(["teacher", "super_admin", "admin"]);
   if ("error" in auth) return auth.error;
 
-  const db = getDb();
+  const db = await getDb();
   const isTeacher = auth.user.role === "teacher";
 
   const classes = isTeacher
-    ? db
+    ? await db
         .prepare(
           `SELECT cl.*, c.title_en as course_title, c.category,
                   (SELECT COUNT(*) FROM enrollments e WHERE e.class_id = cl.id AND e.status = 'active') as student_count
@@ -20,7 +20,7 @@ export async function GET() {
            ORDER BY cl.id ASC`
         )
         .all(auth.user.id)
-    : db
+    : await db
         .prepare(
           `SELECT cl.*, c.title_en as course_title, c.category,
                   (SELECT COUNT(*) FROM enrollments e WHERE e.class_id = cl.id AND e.status = 'active') as student_count
@@ -34,7 +34,7 @@ export async function GET() {
   const placeholders = classIds.length ? classIds.map(() => "?").join(",") : "-1";
 
   const students = classIds.length
-    ? db
+    ? await db
         .prepare(
           `SELECT DISTINCT e.class_id, cl.name as class_name,
                   u.id as student_id, u.full_name, u.email, u.country, u.avatar_initials
@@ -48,7 +48,7 @@ export async function GET() {
     : [];
 
   const recentProgress = classIds.length
-    ? db
+    ? await db
         .prepare(
           `SELECT p.*, u.full_name as student_name, cl.name as class_name
            FROM quran_progress p
@@ -61,7 +61,7 @@ export async function GET() {
     : [];
 
   const recentAttendance = classIds.length
-    ? db
+    ? await db
         .prepare(
           `SELECT a.*, u.full_name as student_name, cl.name as class_name
            FROM attendance a
@@ -74,7 +74,7 @@ export async function GET() {
     : [];
 
   const assignments = classIds.length
-    ? db
+    ? await db
         .prepare(
           `SELECT a.*, cl.name as class_name,
                   (SELECT COUNT(*) FROM submissions s WHERE s.assignment_id = a.id) as submission_count
@@ -87,7 +87,7 @@ export async function GET() {
     : [];
 
   const submissions = classIds.length
-    ? db
+    ? await db
         .prepare(
           `SELECT s.*, a.title as assignment_title, a.max_marks, u.full_name as student_name, cl.name as class_name
            FROM submissions s
@@ -100,18 +100,18 @@ export async function GET() {
         .all(...classIds)
     : [];
 
-  const announcements = db
+  const announcements = await db
     .prepare(
       `SELECT * FROM announcements WHERE audience IN ('all', 'teachers') ORDER BY is_pinned DESC, created_at DESC LIMIT 6`
     )
     .all();
 
-  const notifications = db
+  const notifications = await db
     .prepare("SELECT * FROM notifications WHERE user_id = ? ORDER BY created_at DESC LIMIT 15")
     .all(auth.user.id);
 
   const recentActivities = isTeacher
-    ? db
+    ? await db
         .prepare(
           `SELECT id, action, entity_type, details, created_at
            FROM audit_logs
@@ -119,7 +119,7 @@ export async function GET() {
            ORDER BY created_at DESC, id DESC LIMIT 20`
         )
         .all(auth.user.id)
-    : db
+    : await db
         .prepare(
           `SELECT id, action, entity_type, details, created_at
            FROM audit_logs

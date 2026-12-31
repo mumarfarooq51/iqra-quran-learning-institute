@@ -4,11 +4,11 @@ import { getDb, toPlain } from "@/db";
 import { requireApiAuth } from "@/lib/auth";
 import { logAudit } from "@/lib/audit";
 
-function canManageCourse(role: string, userId: number, courseId: number): boolean {
+async function canManageCourse(role: string, userId: number, courseId: number): Promise<boolean> {
   if (role === "admin" || role === "super_admin") return true;
   if (role === "teacher") {
-    const db = getDb();
-    const row = db
+    const db = await getDb();
+    const row = await db
       .prepare(
         `SELECT 1 FROM courses WHERE id = ? AND (assigned_teacher_id = ? OR EXISTS (SELECT 1 FROM classes cl WHERE cl.course_id = ? AND cl.teacher_id = ?))`
       )
@@ -26,15 +26,15 @@ export async function GET(
   if ("error" in auth) return auth.error;
 
   const courseId = Number((await context.params).id);
-  if (!canManageCourse(auth.user.role, auth.user.id, courseId)) {
+  if (!await canManageCourse(auth.user.role, auth.user.id, courseId)) {
     return NextResponse.json({ error: "Forbidden." }, { status: 403 });
   }
 
-  const db = getDb();
-  const sections = db
+  const db = await getDb();
+  const sections = await db
     .prepare("SELECT * FROM course_sections WHERE course_id = ? ORDER BY sort_order ASC, id ASC")
     .all(courseId) as Array<Record<string, unknown>>;
-  const lessons = db
+  const lessons = await db
     .prepare("SELECT * FROM course_lessons WHERE course_id = ? ORDER BY sort_order ASC, id ASC")
     .all(courseId) as Array<Record<string, unknown>>;
 
@@ -74,25 +74,25 @@ export async function POST(
   if ("error" in auth) return auth.error;
 
   const courseId = Number((await context.params).id);
-  if (!canManageCourse(auth.user.role, auth.user.id, courseId)) {
+  if (!await canManageCourse(auth.user.role, auth.user.id, courseId)) {
     return NextResponse.json({ error: "Forbidden." }, { status: 403 });
   }
 
   const body = await req.json();
-  const db = getDb();
+  const db = await getDb();
 
   if (body?.entity === "section") {
     const parsed = sectionSchema.safeParse(body);
     if (!parsed.success) return NextResponse.json({ error: "Invalid section details." }, { status: 400 });
     const maxSort = (
-      db.prepare("SELECT COALESCE(MAX(sort_order), 0) as m FROM course_sections WHERE course_id = ?").get(courseId) as { m: number }
+      await db.prepare("SELECT COALESCE(MAX(sort_order), 0) as m FROM course_sections WHERE course_id = ?").get(courseId) as { m: number }
     ).m;
-    const res = db
+    const res = await db
       .prepare(
         "INSERT INTO course_sections (course_id, title, section_type, description, sort_order) VALUES (?, ?, ?, ?, ?)"
       )
       .run(courseId, parsed.data.title.trim(), parsed.data.sectionType, parsed.data.description?.trim() || null, maxSort + 1);
-    logAudit(auth.user, "SECTION_ADDED", "course_section", Number(res.lastInsertRowid), `Added ${parsed.data.sectionType} "${parsed.data.title}" to course #${courseId}.`);
+    await logAudit(auth.user, "SECTION_ADDED", "course_section", Number(res.lastInsertRowid), `Added ${parsed.data.sectionType} "${parsed.data.title}" to course #${courseId}.`);
     return NextResponse.json({ ok: true, id: Number(res.lastInsertRowid) }, { status: 201 });
   }
 
@@ -100,9 +100,9 @@ export async function POST(
     const parsed = lessonSchema.safeParse(body);
     if (!parsed.success) return NextResponse.json({ error: "Invalid lesson details." }, { status: 400 });
     const maxSort = (
-      db.prepare("SELECT COALESCE(MAX(sort_order), 0) as m FROM course_lessons WHERE section_id = ?").get(parsed.data.sectionId) as { m: number }
+      await db.prepare("SELECT COALESCE(MAX(sort_order), 0) as m FROM course_lessons WHERE section_id = ?").get(parsed.data.sectionId) as { m: number }
     ).m;
-    const res = db
+    const res = await db
       .prepare(
         `INSERT INTO course_lessons (course_id, section_id, title, lesson_type, content_text, resource_url, duration_minutes, is_preview, sort_order)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
@@ -118,7 +118,7 @@ export async function POST(
         parsed.data.isPreview ? 1 : 0,
         maxSort + 1
       );
-    logAudit(auth.user, "LESSON_ADDED", "course_lesson", Number(res.lastInsertRowid), `Added ${parsed.data.lessonType} "${parsed.data.title}" to course #${courseId}.`);
+    await logAudit(auth.user, "LESSON_ADDED", "course_lesson", Number(res.lastInsertRowid), `Added ${parsed.data.lessonType} "${parsed.data.title}" to course #${courseId}.`);
     return NextResponse.json({ ok: true, id: Number(res.lastInsertRowid) }, { status: 201 });
   }
 
@@ -133,7 +133,7 @@ export async function PATCH(
   if ("error" in auth) return auth.error;
 
   const courseId = Number((await context.params).id);
-  if (!canManageCourse(auth.user.role, auth.user.id, courseId)) {
+  if (!await canManageCourse(auth.user.role, auth.user.id, courseId)) {
     return NextResponse.json({ error: "Forbidden." }, { status: 403 });
   }
 
@@ -151,15 +151,15 @@ export async function PATCH(
     isPreview?: boolean;
   };
 
-  const db = getDb();
+  const db = await getDb();
 
   if (body.entity === "lesson" && body.id && (body.action === "move_up" || body.action === "move_down")) {
-    const lesson = db
+    const lesson = await db
       .prepare("SELECT id, section_id, sort_order FROM course_lessons WHERE id = ? AND course_id = ?")
       .get(body.id, courseId) as { id: number; section_id: number; sort_order: number } | undefined;
     if (!lesson) return NextResponse.json({ error: "Lesson not found." }, { status: 404 });
 
-    const siblings = db
+    const siblings = await db
       .prepare("SELECT id, sort_order FROM course_lessons WHERE section_id = ? ORDER BY sort_order ASC, id ASC")
       .all(lesson.section_id) as Array<{ id: number; sort_order: number }>;
 
@@ -168,19 +168,19 @@ export async function PATCH(
     if (idx >= 0 && swapIdx >= 0 && swapIdx < siblings.length) {
       const a = siblings[idx];
       const b = siblings[swapIdx];
-      db.prepare("UPDATE course_lessons SET sort_order = ? WHERE id = ?").run(swapIdx + 1, a.id);
-      db.prepare("UPDATE course_lessons SET sort_order = ? WHERE id = ?").run(idx + 1, b.id);
-      siblings.forEach((s, i) => {
+      await db.prepare("UPDATE course_lessons SET sort_order = ? WHERE id = ?").run(swapIdx + 1, a.id);
+      await db.prepare("UPDATE course_lessons SET sort_order = ? WHERE id = ?").run(idx + 1, b.id);
+      for (let i = 0; i < siblings.length; i++) {
         if (i !== idx && i !== swapIdx) {
-          db.prepare("UPDATE course_lessons SET sort_order = ? WHERE id = ?").run(i + 1, s.id);
+          await db.prepare("UPDATE course_lessons SET sort_order = ? WHERE id = ?").run(i + 1, siblings[i].id);
         }
-      });
+      }
     }
     return NextResponse.json({ ok: true });
   }
 
   if (body.entity === "lesson" && body.id) {
-    db.prepare(
+    await db.prepare(
       `UPDATE course_lessons
        SET title = COALESCE(?, title),
            lesson_type = COALESCE(?, lesson_type),
@@ -203,7 +203,7 @@ export async function PATCH(
   }
 
   if (body.entity === "section" && body.id) {
-    db.prepare(
+    await db.prepare(
       "UPDATE course_sections SET title = COALESCE(?, title), section_type = COALESCE(?, section_type), description = COALESCE(?, description) WHERE id = ? AND course_id = ?"
     ).run(body.title?.trim() || null, body.sectionType || null, body.description ?? null, body.id, courseId);
     return NextResponse.json({ ok: true });
@@ -220,7 +220,7 @@ export async function DELETE(
   if ("error" in auth) return auth.error;
 
   const courseId = Number((await context.params).id);
-  if (!canManageCourse(auth.user.role, auth.user.id, courseId)) {
+  if (!await canManageCourse(auth.user.role, auth.user.id, courseId)) {
     return NextResponse.json({ error: "Forbidden." }, { status: 403 });
   }
 
@@ -229,11 +229,11 @@ export async function DELETE(
   const itemId = Number(searchParams.get("itemId"));
   if (!itemId) return NextResponse.json({ error: "Missing itemId" }, { status: 400 });
 
-  const db = getDb();
+  const db = await getDb();
   if (entity === "section") {
-    db.prepare("DELETE FROM course_sections WHERE id = ? AND course_id = ?").run(itemId, courseId);
+    await db.prepare("DELETE FROM course_sections WHERE id = ? AND course_id = ?").run(itemId, courseId);
   } else if (entity === "lesson") {
-    db.prepare("DELETE FROM course_lessons WHERE id = ? AND course_id = ?").run(itemId, courseId);
+    await db.prepare("DELETE FROM course_lessons WHERE id = ? AND course_id = ?").run(itemId, courseId);
   } else {
     return NextResponse.json({ error: "Unknown entity." }, { status: 400 });
   }

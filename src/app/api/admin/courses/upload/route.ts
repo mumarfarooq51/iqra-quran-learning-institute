@@ -59,30 +59,38 @@ export async function POST(req: Request) {
     }
 
     const isVercel = Boolean(process.env.VERCEL);
-    const uploadDir = isVercel
-      ? path.join("/tmp/data", "uploads", "courses")
-      : path.join(process.cwd(), "public", "uploads", "courses");
-    try {
-      if (!fs.existsSync(uploadDir)) {
-        fs.mkdirSync(uploadDir, { recursive: true });
+    const buffer = Buffer.from(await file.arrayBuffer());
+    const ext = EXT_MAP[file.type] || ".bin";
+    const filename = `course-${crypto.randomBytes(8).toString("hex")}${ext}`;
+
+    // On Vercel serverless, persist small images/files directly as data URLs so they survive across instances
+    if (isVercel) {
+      if (file.size <= 3 * 1024 * 1024) {
+        const dataUrl = `data:${file.type};base64,${buffer.toString("base64")}`;
+        return NextResponse.json({
+          ok: true,
+          url: dataUrl,
+          filename,
+          size: file.size,
+          type: file.type,
+        });
       }
-    } catch (err) {
-      console.error("Upload directory creation failed:", err);
       return NextResponse.json(
-        { error: "Storage directory is not writable on this deployment. Configure external object storage (e.g. Vercel Blob / S3) for persistent uploads." },
-        { status: 500 }
+        { error: "On Vercel, files over 3 MB require external object storage (e.g. Vercel Blob / S3)." },
+        { status: 400 }
       );
     }
 
-    const ext = EXT_MAP[file.type] || ".bin";
-    const filename = `course-${crypto.randomBytes(8).toString("hex")}${ext}`;
+    const uploadDir = path.join(process.cwd(), "public", "uploads", "courses");
+    if (!fs.existsSync(uploadDir)) {
+      fs.mkdirSync(uploadDir, { recursive: true });
+    }
     const dest = path.join(uploadDir, filename);
-    const buffer = Buffer.from(await file.arrayBuffer());
     fs.writeFileSync(dest, buffer);
 
     return NextResponse.json({
       ok: true,
-      url: isVercel ? `/api/uploads/courses/${filename}` : `/uploads/courses/${filename}`,
+      url: `/uploads/courses/${filename}`,
       filename,
       size: file.size,
       type: file.type,

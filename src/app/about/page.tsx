@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 
 export default async function AboutPage() {
   const user = await getSessionUser();
-  const settings = getInstitutionSettings();
+  const settings = await getInstitutionSettings();
 
   return (
     <div className="min-h-screen flex flex-col">

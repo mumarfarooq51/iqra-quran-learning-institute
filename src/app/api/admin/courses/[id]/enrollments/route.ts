@@ -12,9 +12,9 @@ export async function GET(
   if ("error" in auth) return auth.error;
 
   const courseId = Number((await context.params).id);
-  const db = getDb();
+  const db = await getDb();
 
-  const enrollments = db
+  const enrollments = await db
     .prepare(
       `SELECT e.*, u.full_name as student_name, u.email as student_email, cl.name as class_name
        FROM enrollments e
@@ -25,11 +25,11 @@ export async function GET(
     )
     .all(courseId);
 
-  const classes = db
+  const classes = await db
     .prepare("SELECT id, name FROM classes WHERE course_id = ? ORDER BY id ASC")
     .all(courseId);
 
-  const students = db
+  const students = await db
     .prepare("SELECT id, full_name, email FROM users WHERE role = 'student' AND is_active = 1 ORDER BY full_name ASC")
     .all();
 
@@ -56,8 +56,8 @@ export async function POST(
   const parsed = enrollSchema.safeParse(await req.json());
   if (!parsed.success) return NextResponse.json({ error: "Invalid student selection." }, { status: 400 });
 
-  const db = getDb();
-  const course = db.prepare("SELECT id, title_en, status, max_students, assigned_teacher_id FROM courses WHERE id = ?").get(courseId) as
+  const db = await getDb();
+  const course = await db.prepare("SELECT id, title_en, status, max_students, assigned_teacher_id FROM courses WHERE id = ?").get(courseId) as
     | { id: number; title_en: string; status: string; max_students: number; assigned_teacher_id: number | null }
     | undefined;
   if (!course) return NextResponse.json({ error: "Course not found." }, { status: 404 });
@@ -67,13 +67,13 @@ export async function POST(
 
   let classId = parsed.data.classId;
   if (!classId) {
-    const existingClass = db
+    const existingClass = await db
       .prepare("SELECT id FROM classes WHERE course_id = ? LIMIT 1")
       .get(courseId) as { id: number } | undefined;
     if (existingClass) {
       classId = existingClass.id;
     } else {
-      const created = db
+      const created = await db
         .prepare(
           "INSERT INTO classes (course_id, teacher_id, name, schedule_days, schedule_time, timezone, max_students, status) VALUES (?, ?, ?, 'Mon–Fri', '06:00 PM', 'PKT', ?, 'active')"
         )
@@ -82,11 +82,11 @@ export async function POST(
     }
   }
 
-  db.prepare(
+  await db.prepare(
     "INSERT OR IGNORE INTO enrollments (student_id, class_id, course_id, enrolled_at, status) VALUES (?, ?, ?, date('now'), 'active')"
   ).run(parsed.data.studentId, classId, courseId);
 
-  logAudit(auth.user, "STUDENT_ENROLLED", "course", courseId, `Enrolled student #${parsed.data.studentId} into "${course.title_en}".`);
+  await logAudit(auth.user, "STUDENT_ENROLLED", "course", courseId, `Enrolled student #${parsed.data.studentId} into "${course.title_en}".`);
   return NextResponse.json({ ok: true });
 }
 
@@ -102,6 +102,6 @@ export async function DELETE(
   const enrollmentId = Number(searchParams.get("enrollmentId"));
   if (!enrollmentId) return NextResponse.json({ error: "Missing enrollmentId." }, { status: 400 });
 
-  getDb().prepare("DELETE FROM enrollments WHERE id = ? AND course_id = ?").run(enrollmentId, courseId);
+  await (await getDb()).prepare("DELETE FROM enrollments WHERE id = ? AND course_id = ?").run(enrollmentId, courseId);
   return NextResponse.json({ ok: true });
 }

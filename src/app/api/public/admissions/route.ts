@@ -38,8 +38,8 @@ export async function POST(req: Request) {
     }
 
     const d = parsed.data;
-    const db = getDb();
-    const course = db
+    const db = await getDb();
+    const course = await db
       .prepare("SELECT id, title_en, department FROM courses WHERE id = ? AND is_active = 1 AND status = 'published'")
       .get(d.courseId) as { id: number; title_en: string; department: string } | undefined;
 
@@ -47,12 +47,12 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Selected course is not open for admission." }, { status: 400 });
     }
 
-    const count = (db.prepare("SELECT COUNT(*) as c FROM admissions").get() as { c: number }).c;
+    const count = (await db.prepare("SELECT COUNT(*) as c FROM admissions").get() as { c: number }).c;
     const appNo = `ADM-${new Date().getUTCFullYear()}-${String(count + 1001).padStart(4, "0")}`;
     const deptName = d.department?.trim() || course.department || "Quran Studies";
     const submissionDate = new Date().toISOString().slice(0, 10);
 
-    const res = db
+    const res = await db
       .prepare(
         `INSERT INTO admissions (
           application_no, student_name, father_name, date_of_birth, age, gender, parent_name,
@@ -87,11 +87,11 @@ export async function POST(req: Request) {
 
     const admissionId = Number(res.lastInsertRowid);
 
-    db.prepare(
+    await db.prepare(
       "INSERT INTO admission_history (admission_id, actor_id, actor_email, status, notes) VALUES (?, NULL, ?, 'PENDING_REVIEW', ?)"
     ).run(admissionId, d.email?.trim() || d.phone.trim(), "Online admission application submitted.");
 
-    logAudit(
+    await logAudit(
       null,
       "ADMISSION_SUBMITTED",
       "admission",

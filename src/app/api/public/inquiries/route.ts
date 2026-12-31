@@ -21,8 +21,8 @@ export async function POST(req: Request) {
       );
     }
 
-    const db = getDb();
-    const res = db
+    const db = await getDb();
+    const res = await db
       .prepare(
         "INSERT INTO inquiries (name, email, phone, subject, message, status) VALUES (?, ?, ?, ?, ?, 'new')"
       )

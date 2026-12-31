@@ -6,11 +6,11 @@ import { requireApiAuth } from "@/lib/auth";
 export async function GET() {
   const auth = await requireApiAuth();
   if ("error" in auth) return auth.error;
-  const db = getDb();
+  const db = await getDb();
 
   let messages: unknown[];
   if (auth.user.role === "super_admin" || auth.user.role === "admin") {
-    messages = db
+    messages = await db
       .prepare(
         `SELECT m.*, u.full_name as sender_name, u.role as sender_role,
                 r.full_name as recipient_name, s.full_name as student_name
@@ -22,7 +22,7 @@ export async function GET() {
       )
       .all();
   } else if (auth.user.role === "teacher") {
-    messages = db
+    messages = await db
       .prepare(
         `SELECT DISTINCT m.*, u.full_name as sender_name, u.role as sender_role,
                 r.full_name as recipient_name, s.full_name as student_name
@@ -45,7 +45,7 @@ export async function GET() {
       .all(auth.user.id, auth.user.id, auth.user.id);
   } else {
     // Student / Parent / Accountant / Librarian / Dept Head: strictly own sent or received
-    messages = db
+    messages = await db
       .prepare(
         `SELECT m.*, u.full_name as sender_name, u.role as sender_role,
                 r.full_name as recipient_name, s.full_name as student_name
@@ -79,11 +79,11 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Please complete subject and message." }, { status: 400 });
   }
 
-  const db = getDb();
+  const db = await getDb();
 
   // Verify parent can only attach their own linked child's studentId
   if (auth.user.role === "parent" && parsed.data.studentId) {
-    const linked = db
+    const linked = await db
       .prepare("SELECT id FROM parent_student WHERE parent_id = ? AND student_id = ?")
       .get(auth.user.id, parsed.data.studentId);
     if (!linked) {
@@ -91,7 +91,7 @@ export async function POST(req: Request) {
     }
   }
 
-  const res = db
+  const res = await db
     .prepare(
       `INSERT INTO messages (sender_id, recipient_role, recipient_id, student_id, subject, body)
        VALUES (?, ?, ?, ?, ?, ?)`

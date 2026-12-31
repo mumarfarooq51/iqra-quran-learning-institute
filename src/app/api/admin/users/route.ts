@@ -38,15 +38,15 @@ export async function POST(req: Request) {
     );
   }
 
-  const db = getDb();
-  const exists = db
+  const db = await getDb();
+  const exists = await db
     .prepare("SELECT id FROM users WHERE LOWER(email) = LOWER(?)")
     .get(parsed.data.email);
   if (exists) {
     return NextResponse.json({ error: "An account with this email already exists." }, { status: 409 });
   }
 
-  const res = db
+  const res = await db
     .prepare(
       `INSERT INTO users (
         email, password_hash, full_name, role, phone, gender, country, preferred_lang,
@@ -68,11 +68,11 @@ export async function POST(req: Request) {
     );
 
   const newUserId = Number(res.lastInsertRowid);
-  db.prepare(
+  await db.prepare(
     "INSERT INTO approval_history (user_id, actor_id, actor_email, action, reason) VALUES (?, ?, ?, 'APPROVED', 'Created directly by administrator.')"
   ).run(newUserId, auth.user.id, auth.user.email);
 
-  logAudit(
+  await logAudit(
     auth.user,
     "USER_CREATED",
     "user",
@@ -102,13 +102,13 @@ export async function PATCH(req: Request) {
     return NextResponse.json({ error: "Invalid request payload." }, { status: 400 });
   }
 
-  const db = getDb();
+  const db = await getDb();
 
   if (parsed.data.action === "toggle_active" && parsed.data.userId) {
     if (parsed.data.userId === auth.user.id) {
       return NextResponse.json({ error: "You cannot deactivate your own account." }, { status: 400 });
     }
-    const target = db
+    const target = await db
       .prepare("SELECT role, email, account_status FROM users WHERE id = ?")
       .get(parsed.data.userId) as { role: string; email: string; account_status?: string } | undefined;
     if (!target) {
@@ -129,12 +129,12 @@ export async function PATCH(req: Request) {
       );
     }
     const nextStatus = parsed.data.isActive ? "ACTIVE" : "SUSPENDED";
-    db.prepare("UPDATE users SET is_active = ?, account_status = ?, updated_at = datetime('now') WHERE id = ?").run(
+    await db.prepare("UPDATE users SET is_active = ?, account_status = ?, updated_at = datetime('now') WHERE id = ?").run(
       parsed.data.isActive ? 1 : 0,
       nextStatus,
       parsed.data.userId
     );
-    logAudit(
+    await logAudit(
       auth.user,
       parsed.data.isActive ? "USER_ACTIVATED" : "USER_DEACTIVATED",
       "user",
@@ -145,10 +145,10 @@ export async function PATCH(req: Request) {
   }
 
   if (parsed.data.action === "link_parent" && parsed.data.parentId && parsed.data.studentId) {
-    db.prepare(
+    await db.prepare(
       "INSERT OR IGNORE INTO parent_student (parent_id, student_id, relationship) VALUES (?, ?, ?)"
     ).run(parsed.data.parentId, parsed.data.studentId, parsed.data.relationship || "Parent");
-    logAudit(
+    await logAudit(
       auth.user,
       "PARENT_LINKED",
       "parent_student",
@@ -159,15 +159,15 @@ export async function PATCH(req: Request) {
   }
 
   if (parsed.data.action === "enroll_student" && parsed.data.studentId && parsed.data.classId) {
-    const cls = db
+    const cls = await db
       .prepare("SELECT id, course_id FROM classes WHERE id = ?")
       .get(parsed.data.classId) as { id: number; course_id: number } | undefined;
     if (!cls) return NextResponse.json({ error: "Class not found." }, { status: 404 });
 
-    db.prepare(
+    await db.prepare(
       "INSERT OR IGNORE INTO enrollments (student_id, class_id, course_id, enrolled_at, status) VALUES (?, ?, ?, date('now'), 'active')"
     ).run(parsed.data.studentId, cls.id, cls.course_id);
-    logAudit(
+    await logAudit(
       auth.user,
       "STUDENT_ENROLLED",
       "enrollment",

@@ -18,9 +18,9 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Please write your submission (min 5 characters)." }, { status: 400 });
   }
 
-  const db = getDb();
+  const db = await getDb();
   // Ensure student is enrolled in the assignment's class
-  const allowed = db
+  const allowed = await db
     .prepare(
       `SELECT a.id, a.title FROM assignments a
        JOIN enrollments e ON e.class_id = a.class_id
@@ -32,13 +32,13 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Assignment not found for your classes." }, { status: 403 });
   }
 
-  db.prepare(
+  await db.prepare(
     `INSERT INTO submissions (assignment_id, student_id, content, submitted_at, status)
      VALUES (?, ?, ?, datetime('now'), 'submitted')
      ON CONFLICT(assignment_id, student_id)
      DO UPDATE SET content = excluded.content, submitted_at = datetime('now'), status = 'submitted'`
   ).run(parsed.data.assignmentId, auth.user.id, parsed.data.content.trim());
 
-  logAudit(auth.user, "ASSIGNMENT_SUBMITTED", "assignment", allowed.id, `Submitted work for "${allowed.title}".`);
+  await logAudit(auth.user, "ASSIGNMENT_SUBMITTED", "assignment", allowed.id, `Submitted work for "${allowed.title}".`);
   return NextResponse.json({ ok: true });
 }

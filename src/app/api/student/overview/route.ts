@@ -7,11 +7,11 @@ export async function GET() {
   const auth = await requireApiAuth(["student", "librarian", "super_admin", "admin"]);
   if ("error" in auth) return auth.error;
 
-  const db = getDb();
+  const db = await getDb();
   const studentId = auth.user.id;
-  const settings = getInstitutionSettings();
+  const settings = await getInstitutionSettings();
 
-  const enrollments = db
+  const enrollments = await db
     .prepare(
       `SELECT e.id, e.enrolled_at, e.status,
               c.id as course_id, c.code, c.title_en, c.title_ur, c.title_ar, c.category, c.level, c.duration_months, c.monthly_fee, c.syllabus_json,
@@ -26,7 +26,7 @@ export async function GET() {
     )
     .all(studentId);
 
-  const attendance = db
+  const attendance = await db
     .prepare(
       `SELECT a.*, cl.name as class_name
        FROM attendance a
@@ -40,7 +40,7 @@ export async function GET() {
   const presentAtt = attendance.filter((a) => a.status === "present" || a.status === "late").length;
   const attendanceRate = totalAtt > 0 ? Math.round((presentAtt / totalAtt) * 100) : 100;
 
-  const progress = db
+  const progress = await db
     .prepare(
       `SELECT p.*, cl.name as class_name, u.full_name as teacher_name
        FROM quran_progress p
@@ -51,7 +51,7 @@ export async function GET() {
     )
     .all(studentId);
 
-  const assignments = db
+  const assignments = await db
     .prepare(
       `SELECT a.*, cl.name as class_name,
               s.id as submission_id, s.content as submission_content, s.submitted_at, s.marks, s.feedback, s.status as submission_status
@@ -63,7 +63,7 @@ export async function GET() {
     )
     .all(studentId, studentId);
 
-  const invoices = db
+  const invoices = await db
     .prepare(
       `SELECT i.*, c.title_en as course_title
        FROM invoices i
@@ -73,7 +73,7 @@ export async function GET() {
     )
     .all(studentId) as Array<{ total_amount: number; paid_amount: number; status: string }>;
 
-  const payments = db
+  const payments = await db
     .prepare(
       `SELECT p.*, i.invoice_number, i.billing_month
        FROM payments p
@@ -83,7 +83,7 @@ export async function GET() {
     )
     .all(studentId);
 
-  const certificates = db
+  const certificates = await db
     .prepare(
       `SELECT cert.*, c.title_en as course_title
        FROM certificates cert
@@ -93,7 +93,7 @@ export async function GET() {
     )
     .all(studentId);
 
-  const announcements = db
+  const announcements = await db
     .prepare(
       `SELECT * FROM announcements
        WHERE audience IN ('all', 'students')
@@ -106,7 +106,7 @@ export async function GET() {
   let studyMaterials: Array<Record<string, unknown>> = [];
   if (uniqueCourseIds.length > 0) {
     const ph = uniqueCourseIds.map(() => "?").join(",");
-    const sections = db
+    const sections = await db
       .prepare(
         `SELECT s.*, c.title_en as course_title
          FROM course_sections s
@@ -115,7 +115,7 @@ export async function GET() {
          ORDER BY s.course_id ASC, s.sort_order ASC, s.id ASC`
       )
       .all(...uniqueCourseIds) as Array<Record<string, unknown>>;
-    const lessons = db
+    const lessons = await db
       .prepare(
         `SELECT * FROM course_lessons
          WHERE course_id IN (${ph})
@@ -128,11 +128,11 @@ export async function GET() {
     }));
   }
 
-  const notifications = db
+  const notifications = await db
     .prepare("SELECT * FROM notifications WHERE user_id = ? ORDER BY created_at DESC LIMIT 15")
     .all(studentId);
 
-  const recentActivities = db
+  const recentActivities = await db
     .prepare(
       `SELECT id, action, entity_type, details, created_at
        FROM audit_logs

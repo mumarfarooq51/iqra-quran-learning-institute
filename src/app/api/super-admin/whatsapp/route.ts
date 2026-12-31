@@ -10,9 +10,9 @@ export async function GET() {
   const auth = await requireApiAuth(["super_admin"]);
   if ("error" in auth) return auth.error;
 
-  const db = getDb();
+  const db = await getDb();
   const config = getPublicWhatsAppConfig();
-  const logs = db
+  const logs = await db
     .prepare(
       `SELECT l.*, a.application_no, a.student_name
        FROM whatsapp_logs l
@@ -45,8 +45,8 @@ export async function PUT(req: Request) {
   }
 
   const d = parsed.data;
-  const db = getDb();
-  const existing = db.prepare("SELECT access_token_encrypted, webhook_verify_token FROM whatsapp_config WHERE id = 1").get() as
+  const db = await getDb();
+  const existing = await db.prepare("SELECT access_token_encrypted, webhook_verify_token FROM whatsapp_config WHERE id = 1").get() as
     | { access_token_encrypted: string | null; webhook_verify_token: string | null }
     | undefined;
 
@@ -58,7 +58,7 @@ export async function PUT(req: Request) {
   const webhookToken =
     d.webhookVerifyToken.trim() || existing?.webhook_verify_token || null;
 
-  db.prepare(
+  await db.prepare(
     `INSERT INTO whatsapp_config (
       id, phone_number_id, business_account_id, access_token_encrypted,
       admin_whatsapp_number, template_name, template_language, webhook_verify_token, is_enabled, updated_at
@@ -84,7 +84,7 @@ export async function PUT(req: Request) {
     d.isEnabled ? 1 : 0
   );
 
-  logAudit(auth.user, "WHATSAPP_CONFIG_UPDATED", "whatsapp_config", "1", "Updated WhatsApp Business Cloud API integration settings.");
+  await logAudit(auth.user, "WHATSAPP_CONFIG_UPDATED", "whatsapp_config", "1", "Updated WhatsApp Business Cloud API integration settings.");
   return NextResponse.json({ ok: true, config: getPublicWhatsAppConfig() });
 }
 
@@ -111,8 +111,8 @@ export async function POST(req: Request) {
   }
 
   if (parsed.data.action === "retry" && parsed.data.logId) {
-    const db = getDb();
-    const row = db.prepare("SELECT * FROM whatsapp_logs WHERE id = ?").get(parsed.data.logId) as
+    const db = await getDb();
+    const row = await db.prepare("SELECT * FROM whatsapp_logs WHERE id = ?").get(parsed.data.logId) as
       | {
           id: number;
           dedupe_key: string;

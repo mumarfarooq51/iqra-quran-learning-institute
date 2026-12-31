@@ -21,9 +21,9 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Invalid assignment data." }, { status: 400 });
   }
 
-  const db = getDb();
+  const db = await getDb();
   if (auth.user.role === "teacher") {
-    const ownsClass = db
+    const ownsClass = await db
       .prepare("SELECT id FROM classes WHERE id = ? AND teacher_id = ?")
       .get(parsed.data.classId, auth.user.id);
     if (!ownsClass) {
@@ -31,7 +31,7 @@ export async function POST(req: Request) {
     }
   }
 
-  const res = db
+  const res = await db
     .prepare(
       `INSERT INTO assignments (class_id, teacher_id, title, description, due_date, max_marks)
        VALUES (?, ?, ?, ?, ?, ?)`
@@ -45,7 +45,7 @@ export async function POST(req: Request) {
       parsed.data.maxMarks
     );
 
-  logAudit(auth.user, "ASSIGNMENT_CREATED", "assignment", Number(res.lastInsertRowid), `Created assignment "${parsed.data.title}".`);
+  await logAudit(auth.user, "ASSIGNMENT_CREATED", "assignment", Number(res.lastInsertRowid), `Created assignment "${parsed.data.title}".`);
   return NextResponse.json({ ok: true, id: Number(res.lastInsertRowid) }, { status: 201 });
 }
 
@@ -65,9 +65,9 @@ export async function PATCH(req: Request) {
     return NextResponse.json({ error: "Invalid grading data." }, { status: 400 });
   }
 
-  const db = getDb();
+  const db = await getDb();
   if (auth.user.role === "teacher") {
-    const ownsSubmission = db
+    const ownsSubmission = await db
       .prepare(
         `SELECT s.id FROM submissions s
          JOIN assignments a ON a.id = s.assignment_id
@@ -80,7 +80,7 @@ export async function PATCH(req: Request) {
     }
   }
 
-  db.prepare(
+  await db.prepare(
     `UPDATE submissions
      SET marks = ?, feedback = ?, status = ?, graded_by = ?, graded_at = datetime('now')
      WHERE id = ?`
@@ -92,6 +92,6 @@ export async function PATCH(req: Request) {
     parsed.data.submissionId
   );
 
-  logAudit(auth.user, "SUBMISSION_GRADED", "submission", parsed.data.submissionId, `Graded submission with ${parsed.data.marks} marks.`);
+  await logAudit(auth.user, "SUBMISSION_GRADED", "submission", parsed.data.submissionId, `Graded submission with ${parsed.data.marks} marks.`);
   return NextResponse.json({ ok: true });
 }

@@ -1,12 +1,11 @@
 import { getDb } from "@/db";
 import type { InstitutionSettings } from "@/types";
 
-export function getInstitutionSettings(): InstitutionSettings {
-  const db = getDb();
-  const rows = db.prepare("SELECT key, value FROM settings").all() as Array<{
-    key: string;
-    value: string;
-  }>;
+export async function getInstitutionSettings(): Promise<InstitutionSettings> {
+  const db = await getDb();
+  const rows = await db
+    .prepare("SELECT key, value FROM settings")
+    .all<{ key: string; value: string }>();
   const map: Record<string, string> = {};
   for (const r of rows) map[r.key] = r.value;
 

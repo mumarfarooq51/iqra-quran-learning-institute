@@ -27,14 +27,14 @@ interface RawConfig {
   updated_at: string | null;
 }
 
-function getRawConfig(): RawConfig | null {
-  const db = getDb();
-  const row = db.prepare("SELECT * FROM whatsapp_config WHERE id = 1").get() as RawConfig | undefined;
+async function getRawConfig(): Promise<RawConfig | null> {
+  const db = await getDb();
+  const row = await db.prepare("SELECT * FROM whatsapp_config WHERE id = 1").get<RawConfig>();
   return row ? toPlain(row) : null;
 }
 
-export function getPublicWhatsAppConfig(): WhatsAppPublicConfig {
-  const row = getRawConfig();
+export async function getPublicWhatsAppConfig(): Promise<WhatsAppPublicConfig> {
+  const row = await getRawConfig();
   const decrypted = decryptSecret(row?.access_token_encrypted);
   return {
     phoneNumberId: row?.phone_number_id || process.env.WHATSAPP_PHONE_NUMBER_ID || "",
@@ -164,19 +164,19 @@ export async function dispatchWhatsAppNotification(input: {
   templateVariables?: string[];
   existingLogId?: number;
 }): Promise<{ ok: boolean; status: "sent" | "failed"; logId: number; error?: string; deduplicated?: boolean }> {
-  const db = getDb();
+  const db = await getDb();
 
   // Deduplication guard (unless manually retrying an existing failed log)
   if (!input.existingLogId) {
-    const existing = db
+    const existing = await db
       .prepare("SELECT id, status FROM whatsapp_logs WHERE dedupe_key = ?")
-      .get(input.dedupeKey) as { id: number; status: "pending" | "sent" | "failed" } | undefined;
+      .get<{ id: number; status: "pending" | "sent" | "failed" }>(input.dedupeKey);
     if (existing && existing.status === "sent") {
       return { ok: true, status: "sent", logId: existing.id, deduplicated: true };
     }
   }
 
-  const raw = getRawConfig();
+  const raw = await getRawConfig();
   const phoneNumberId = raw?.phone_number_id || process.env.WHATSAPP_PHONE_NUMBER_ID || "";
   const accessToken = decryptSecret(raw?.access_token_encrypted) || process.env.WHATSAPP_ACCESS_TOKEN || "";
   const recipient = normalizePhone(
@@ -186,7 +186,7 @@ export async function dispatchWhatsAppNotification(input: {
 
   let logId = input.existingLogId || 0;
   if (!logId) {
-    const ins = db
+    const ins = await db
       .prepare(
         `INSERT OR IGNORE INTO whatsapp_logs (dedupe_key, admission_id, recipient, notification_type, message_body, status, attempts)
          VALUES (?, ?, ?, ?, ?, 'pending', 0)`
@@ -200,8 +200,8 @@ export async function dispatchWhatsAppNotification(input: {
       );
     logId = Number(ins.lastInsertRowid);
     if (!logId) {
-      const existing = db.prepare("SELECT id FROM whatsapp_logs WHERE dedupe_key = ?").get(input.dedupeKey) as { id: number };
-      logId = existing.id;
+      const existing = await db.prepare("SELECT id FROM whatsapp_logs WHERE dedupe_key = ?").get<{ id: number }>(input.dedupeKey);
+      logId = existing?.id || 0;
     }
   }
 
@@ -212,7 +212,7 @@ export async function dispatchWhatsAppNotification(input: {
       : !phoneNumberId || !accessToken
         ? "WhatsApp Business Phone Number ID or API Access Token is not configured."
         : "Recipient / Admin WhatsApp number is not configured.";
-    db.prepare(
+    await db.prepare(
       `UPDATE whatsapp_logs SET status = 'failed', error_message = ?, attempts = attempts + 1, updated_at = datetime('now') WHERE id = ?`
     ).run(reason, logId);
     return { ok: false, status: "failed", logId, error: reason };
@@ -233,7 +233,7 @@ export async function dispatchWhatsAppNotification(input: {
     });
 
     if (result.ok) {
-      db.prepare(
+      await db.prepare(
         `UPDATE whatsapp_logs
          SET status = 'sent', provider_message_id = ?, error_message = NULL, attempts = attempts + ?, updated_at = datetime('now')
          WHERE id = ?`
@@ -246,7 +246,7 @@ export async function dispatchWhatsAppNotification(input: {
     await new Promise((resolve) => setTimeout(resolve, attempt * 400));
   }
 
-  db.prepare(
+  await db.prepare(
     `UPDATE whatsapp_logs
      SET status = 'failed', error_message = ?, attempts = attempts + 1, updated_at = datetime('now')
      WHERE id = ?`

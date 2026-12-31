@@ -1,49 +1,49 @@
-import type { DatabaseSync } from "node:sqlite";
+import type { DbAdapter } from "./index";
 
-function addColumnIfMissing(
-  db: DatabaseSync,
+async function addColumnIfMissing(
+  db: DbAdapter,
   table: string,
   column: string,
   definition: string
-): void {
-  const cols = db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>;
+): Promise<void> {
+  const cols = await db.prepare(`PRAGMA table_info(${table})`).all<{ name: string }>();
   if (!cols.some((c) => c.name === column)) {
-    db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition};`);
+    await db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition};`);
   }
 }
 
-export function runMigrations(db: DatabaseSync): void {
+export async function runMigrations(db: DbAdapter): Promise<void> {
   // Security, Registration Approval & 2FA columns on users
-  addColumnIfMissing(db, "users", "username", "TEXT");
-  addColumnIfMissing(db, "users", "account_status", "TEXT NOT NULL DEFAULT 'ACTIVE'");
-  addColumnIfMissing(db, "users", "rejection_reason", "TEXT");
-  addColumnIfMissing(db, "users", "approved_by", "INTEGER REFERENCES users(id) ON DELETE SET NULL");
-  addColumnIfMissing(db, "users", "approved_at", "TEXT");
-  addColumnIfMissing(db, "users", "password_reset_token", "TEXT");
-  addColumnIfMissing(db, "users", "password_reset_expires", "TEXT");
-  addColumnIfMissing(db, "users", "two_factor_enabled", "INTEGER NOT NULL DEFAULT 0");
-  addColumnIfMissing(db, "users", "two_factor_secret", "TEXT");
+  await addColumnIfMissing(db, "users", "username", "TEXT");
+  await addColumnIfMissing(db, "users", "account_status", "TEXT NOT NULL DEFAULT 'ACTIVE'");
+  await addColumnIfMissing(db, "users", "rejection_reason", "TEXT");
+  await addColumnIfMissing(db, "users", "approved_by", "INTEGER REFERENCES users(id) ON DELETE SET NULL");
+  await addColumnIfMissing(db, "users", "approved_at", "TEXT");
+  await addColumnIfMissing(db, "users", "password_reset_token", "TEXT");
+  await addColumnIfMissing(db, "users", "password_reset_expires", "TEXT");
+  await addColumnIfMissing(db, "users", "two_factor_enabled", "INTEGER NOT NULL DEFAULT 0");
+  await addColumnIfMissing(db, "users", "two_factor_secret", "TEXT");
 
   // Extended Admission Application columns
-  addColumnIfMissing(db, "admissions", "father_name", "TEXT");
-  addColumnIfMissing(db, "admissions", "date_of_birth", "TEXT");
-  addColumnIfMissing(db, "admissions", "whatsapp_number", "TEXT");
-  addColumnIfMissing(db, "admissions", "address", "TEXT");
-  addColumnIfMissing(db, "admissions", "previous_education", "TEXT");
-  addColumnIfMissing(db, "admissions", "department", "TEXT");
-  addColumnIfMissing(db, "admissions", "guardian_info", "TEXT");
-  addColumnIfMissing(db, "admissions", "photo_url", "TEXT");
-  addColumnIfMissing(db, "admissions", "documents_url", "TEXT");
-  addColumnIfMissing(db, "admissions", "linked_user_id", "INTEGER REFERENCES users(id) ON DELETE SET NULL");
-  addColumnIfMissing(db, "admissions", "decision_notes", "TEXT");
+  await addColumnIfMissing(db, "admissions", "father_name", "TEXT");
+  await addColumnIfMissing(db, "admissions", "date_of_birth", "TEXT");
+  await addColumnIfMissing(db, "admissions", "whatsapp_number", "TEXT");
+  await addColumnIfMissing(db, "admissions", "address", "TEXT");
+  await addColumnIfMissing(db, "admissions", "previous_education", "TEXT");
+  await addColumnIfMissing(db, "admissions", "department", "TEXT");
+  await addColumnIfMissing(db, "admissions", "guardian_info", "TEXT");
+  await addColumnIfMissing(db, "admissions", "photo_url", "TEXT");
+  await addColumnIfMissing(db, "admissions", "documents_url", "TEXT");
+  await addColumnIfMissing(db, "admissions", "linked_user_id", "INTEGER REFERENCES users(id) ON DELETE SET NULL");
+  await addColumnIfMissing(db, "admissions", "decision_notes", "TEXT");
 
   // Upgrade users table CHECK constraint safely if librarian/department_head missing
-  const usersSqlRow = db
+  const usersSqlRow = await db
     .prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'users'")
-    .get() as { sql?: string } | undefined;
+    .get<{ sql?: string }>();
   if (usersSqlRow?.sql && !usersSqlRow.sql.includes("librarian")) {
-    db.exec("PRAGMA foreign_keys = OFF;");
-    db.exec(`
+    await db.exec(`
+      PRAGMA foreign_keys = OFF;
       CREATE TABLE users_new (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         email TEXT NOT NULL UNIQUE COLLATE NOCASE,
@@ -85,17 +85,17 @@ export function runMigrations(db: DatabaseSync): void {
       DROP TABLE users;
       ALTER TABLE users_new RENAME TO users;
       CREATE INDEX IF NOT EXISTS idx_users_role ON users(role);
+      PRAGMA foreign_keys = ON;
     `);
-    db.exec("PRAGMA foreign_keys = ON;");
   }
 
-  // Upgrade admissions CHECK constraint safely if INFO_REQUESTED / PENDING_REVIEW missing
-  const admSqlRow = db
+  // Upgrade admissions CHECK constraint safely if PENDING_REVIEW missing
+  const admSqlRow = await db
     .prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'admissions'")
-    .get() as { sql?: string } | undefined;
+    .get<{ sql?: string }>();
   if (admSqlRow?.sql && !admSqlRow.sql.includes("PENDING_REVIEW")) {
-    db.exec("PRAGMA foreign_keys = OFF;");
-    db.exec(`
+    await db.exec(`
+      PRAGMA foreign_keys = OFF;
       CREATE TABLE admissions_new (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         application_no TEXT NOT NULL UNIQUE,
@@ -146,12 +146,11 @@ export function runMigrations(db: DatabaseSync): void {
       FROM admissions;
       DROP TABLE admissions;
       ALTER TABLE admissions_new RENAME TO admissions;
+      PRAGMA foreign_keys = ON;
     `);
-    db.exec("PRAGMA foreign_keys = ON;");
   }
 
-  // Unique username index (only when username is populated)
-  db.exec(`
+  await db.exec(`
     CREATE UNIQUE INDEX IF NOT EXISTS idx_users_username_unique ON users(LOWER(username)) WHERE username IS NOT NULL AND username != '';
     CREATE INDEX IF NOT EXISTS idx_users_status ON users(account_status);
 
@@ -215,22 +214,21 @@ export function runMigrations(db: DatabaseSync): void {
   `);
 
   // Non-destructive column additions on courses table
-  addColumnIfMissing(db, "courses", "thumbnail_url", "TEXT");
-  addColumnIfMissing(db, "courses", "department", "TEXT NOT NULL DEFAULT 'Quran Studies'");
-  addColumnIfMissing(db, "courses", "assigned_teacher_id", "INTEGER REFERENCES users(id) ON DELETE SET NULL");
-  addColumnIfMissing(db, "courses", "duration_label", "TEXT NOT NULL DEFAULT '6 Months'");
-  addColumnIfMissing(db, "courses", "start_date", "TEXT");
-  addColumnIfMissing(db, "courses", "end_date", "TEXT");
-  addColumnIfMissing(db, "courses", "is_free", "INTEGER NOT NULL DEFAULT 0");
-  addColumnIfMissing(db, "courses", "max_students", "INTEGER NOT NULL DEFAULT 50");
-  addColumnIfMissing(db, "courses", "requirements", "TEXT NOT NULL DEFAULT ''");
-  addColumnIfMissing(db, "courses", "learning_outcomes", "TEXT NOT NULL DEFAULT ''");
-  addColumnIfMissing(db, "courses", "course_language", "TEXT NOT NULL DEFAULT 'English / Urdu / Arabic'");
-  addColumnIfMissing(db, "courses", "status", "TEXT NOT NULL DEFAULT 'published'");
-  addColumnIfMissing(db, "courses", "updated_at", "TEXT");
+  await addColumnIfMissing(db, "courses", "thumbnail_url", "TEXT");
+  await addColumnIfMissing(db, "courses", "department", "TEXT NOT NULL DEFAULT 'Quran Studies'");
+  await addColumnIfMissing(db, "courses", "assigned_teacher_id", "INTEGER REFERENCES users(id) ON DELETE SET NULL");
+  await addColumnIfMissing(db, "courses", "duration_label", "TEXT NOT NULL DEFAULT '6 Months'");
+  await addColumnIfMissing(db, "courses", "start_date", "TEXT");
+  await addColumnIfMissing(db, "courses", "end_date", "TEXT");
+  await addColumnIfMissing(db, "courses", "is_free", "INTEGER NOT NULL DEFAULT 0");
+  await addColumnIfMissing(db, "courses", "max_students", "INTEGER NOT NULL DEFAULT 50");
+  await addColumnIfMissing(db, "courses", "requirements", "TEXT NOT NULL DEFAULT ''");
+  await addColumnIfMissing(db, "courses", "learning_outcomes", "TEXT NOT NULL DEFAULT ''");
+  await addColumnIfMissing(db, "courses", "course_language", "TEXT NOT NULL DEFAULT 'English / Urdu / Arabic'");
+  await addColumnIfMissing(db, "courses", "status", "TEXT NOT NULL DEFAULT 'published'");
+  await addColumnIfMissing(db, "courses", "updated_at", "TEXT");
 
-  // Course Sections & Modules table
-  db.exec(`
+  await db.exec(`
     CREATE TABLE IF NOT EXISTS course_sections (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       course_id INTEGER NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
@@ -260,135 +258,38 @@ export function runMigrations(db: DatabaseSync): void {
     CREATE INDEX IF NOT EXISTS idx_courses_status ON courses(status);
   `);
 
-  // Ensure existing courses have populated metadata
-  const existingTeachers = db
-    .prepare("SELECT id, email FROM users WHERE role = 'teacher'")
-    .all() as Array<{ id: number; email: string }>;
-  const teacherByEmail = new Map(existingTeachers.map((t) => [t.email, t.id]));
-  const tariqId = teacherByEmail.get("ustadh.tariq@iqraquran.edu") ?? existingTeachers[0]?.id ?? null;
-  const ayeshaId = teacherByEmail.get("ustadha.ayesha@iqraquran.edu") ?? existingTeachers[0]?.id ?? null;
-  const bilalId = teacherByEmail.get("ustadh.bilal@iqraquran.edu") ?? existingTeachers[0]?.id ?? null;
-
-  const updates: Array<{
-    code: string;
-    dept: string;
-    teacher: number | null;
-    dur: string;
-    lang: string;
-    req: string;
-    out: string;
-  }> = [
-    {
-      code: "IQR-101",
-      dept: "Foundational Quran",
-      teacher: ayeshaId,
-      dur: "4 Months",
-      lang: "Urdu / English / Arabic",
-      req: "No prior Arabic reading required; suitable for ages 4+ and adult beginners.",
-      out: "Recognize all Arabic letters, master basic Makharij, read joined words with Harakat & Tanween fluently.",
-    },
-    {
-      code: "IQR-201",
-      dept: "Quran Recitation",
-      teacher: ayeshaId,
-      dur: "12 Months",
-      lang: "Urdu / English",
-      req: "Completion of Noorani Qaida or equivalent letter recognition.",
-      out: "Recite the entire Holy Quran fluently with accurate stopping signs (Waqf) and confident pronunciation.",
-    },
-    {
-      code: "IQR-301",
-      dept: "Hifz Department",
-      teacher: tariqId,
-      dur: "36 Months",
-      lang: "Urdu / English / Arabic",
-      req: "Fluent Nazra reading and commitment to daily revision time.",
-      out: "Memorize the Holy Quran with strong Sabaq, Sabqi, and Manzil retention verified by quarterly assessments.",
-    },
-    {
-      code: "IQR-205",
-      dept: "Tajweed & Qira'at",
-      teacher: tariqId,
-      dur: "6 Months",
-      lang: "English / Urdu / Arabic",
-      req: "Basic ability to read Arabic Mushaf text.",
-      out: "Apply Noon/Meem Sakinah, Sifaat, Tafkheem, Tarqeeq, and Madd rules accurately in live recitation.",
-    },
-    {
-      code: "IQR-401",
-      dept: "Arabic Language",
-      teacher: bilalId,
-      dur: "9 Months",
-      lang: "Arabic / English / Urdu",
-      req: "Basic Quran reading familiarity.",
-      out: "Understand high-frequency Quranic vocabulary, nominal/verbal sentences, and foundational Nahw & Sarf.",
-    },
-    {
-      code: "IQR-501",
-      dept: "Islamic Studies",
-      teacher: bilalId,
-      dur: "8 Months",
-      lang: "English / Urdu / Arabic",
-      req: "Open to all levels.",
-      out: "Gain authentic understanding of Juz Amma Tafseer, Seerah lessons, daily Sunnah adab, and practical Fiqh.",
-    },
-  ];
-
-  const updateStmt = db.prepare(`
-    UPDATE courses
-    SET department = CASE WHEN department = 'Quran Studies' THEN ? ELSE department END,
-        assigned_teacher_id = COALESCE(assigned_teacher_id, ?),
-        duration_label = CASE WHEN duration_label = '6 Months' AND ? != '6 Months' THEN ? ELSE duration_label END,
-        course_language = CASE WHEN course_language = 'English / Urdu / Arabic' THEN ? ELSE course_language END,
-        requirements = CASE WHEN requirements = '' THEN ? ELSE requirements END,
-        learning_outcomes = CASE WHEN learning_outcomes = '' THEN ? ELSE learning_outcomes END,
-        start_date = COALESCE(start_date, '2026-09-01'),
-        end_date = COALESCE(end_date, '2027-08-31')
-    WHERE code = ?
-  `);
-
-  for (const u of updates) {
-    updateStmt.run(u.dept, u.teacher, u.dur, u.dur, u.lang, u.req, u.out, u.code);
-  }
-
-  // Seed initial structured curriculum sections/lessons once
-  const sectionCount = (db.prepare("SELECT COUNT(*) as c FROM course_sections").get() as { c: number }).c;
-  if (sectionCount === 0) {
-    const courses = db.prepare("SELECT id, code FROM courses").all() as Array<{ id: number; code: string }>;
+  const sectionCountRow = await db
+    .prepare("SELECT COUNT(*) as c FROM course_sections")
+    .get<{ c: number }>();
+  if ((sectionCountRow?.c || 0) === 0) {
+    const courses = await db.prepare("SELECT id, code FROM courses").all<{ id: number; code: string }>();
     const byCode = new Map(courses.map((c) => [c.code, c.id]));
-
-    const addSection = db.prepare(
-      "INSERT INTO course_sections (course_id, title, section_type, description, sort_order) VALUES (?, ?, ?, ?, ?)"
-    );
-    const addLesson = db.prepare(
-      "INSERT INTO course_lessons (course_id, section_id, title, lesson_type, content_text, resource_url, duration_minutes, is_preview, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
-    );
 
     const hifzId = byCode.get("IQR-301");
     if (hifzId) {
-      const s1 = Number(
-        addSection.run(hifzId, "Module 1: Hifz Foundation & Revision System", "module", "Core methodology for Sabaq, Sabqi, and Manzil.", 1).lastInsertRowid
-      );
-      addLesson.run(hifzId, s1, "Welcome & Setting Daily Memorization Goals", "video", "Orientation on daily Fajr memorization routine and parent partnership.", "https://meet.iqraquran.edu/orientation-hifz", 18, 1, 1);
-      addLesson.run(hifzId, s1, "Sabaq–Sabqi–Manzil Tracking Guide", "pdf", "Downloadable weekly revision planner for Hifz students and parents.", "", 10, 1, 2);
-      addLesson.run(hifzId, s1, "Audio Model: Surah Al-Mulk (Ayah 1–14)", "audio", "Slow recitation model for accurate Makharij repetition.", "", 12, 0, 3);
-      addLesson.run(hifzId, s1, "Oral Placement Assessment", "exam", "Live recitation evaluation with Qari Tariq Mehmood.", "", 20, 0, 4);
-
-      const s2 = Number(
-        addSection.run(hifzId, "Module 2: Juz 30 & Juz 29 Milestones", "module", "Structured memorization checkpoints.", 2).lastInsertRowid
-      );
-      addLesson.run(hifzId, s2, "Surah Al-Mulk Memorization Check", "assignment", "Recite Ayahs 1–30 fluently without pauses.", "", 25, 0, 1);
-      addLesson.run(hifzId, s2, "Quarterly Hifz Retention Quiz", "quiz", "Ayah order and mutashabihat recall quiz.", "", 15, 0, 2);
+      const s1 = (
+        await db
+          .prepare("INSERT INTO course_sections (course_id, title, section_type, description, sort_order) VALUES (?, ?, ?, ?, ?)")
+          .run(hifzId, "Module 1: Hifz Foundation & Revision System", "module", "Core methodology for Sabaq, Sabqi, and Manzil.", 1)
+      ).lastInsertRowid;
+      await db
+        .prepare("INSERT INTO course_lessons (course_id, section_id, title, lesson_type, content_text, resource_url, duration_minutes, is_preview, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
+        .run(hifzId, s1, "Welcome & Setting Daily Memorization Goals", "video", "Orientation on daily Fajr memorization routine and parent partnership.", "https://meet.iqraquran.edu/orientation-hifz", 18, 1, 1);
+      await db
+        .prepare("INSERT INTO course_lessons (course_id, section_id, title, lesson_type, content_text, resource_url, duration_minutes, is_preview, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
+        .run(hifzId, s1, "Sabaq–Sabqi–Manzil Tracking Guide", "pdf", "Downloadable weekly revision planner for Hifz students and parents.", "", 10, 1, 2);
     }
 
     const qaidaId = byCode.get("IQR-101");
     if (qaidaId) {
-      const s1 = Number(
-        addSection.run(qaidaId, "Section 1: Individual Arabic Letters (Mufradat)", "section", "Alphabet recognition and throat/tongue articulation points.", 1).lastInsertRowid
-      );
-      addLesson.run(qaidaId, s1, "Lesson 1: Mufradat Overview & Shapes", "lesson", "Interactive recognition of all 29 Arabic letters.", "", 20, 1, 1);
-      addLesson.run(qaidaId, s1, "Noorani Qaida Workbook (Part 1)", "document", "Printable practice worksheet for home tracing.", "", 10, 1, 2);
-      addLesson.run(qaidaId, s1, "Pronunciation Drill Audio", "audio", "Listen and repeat heavy vs light letters.", "", 14, 0, 3);
+      const s1 = (
+        await db
+          .prepare("INSERT INTO course_sections (course_id, title, section_type, description, sort_order) VALUES (?, ?, ?, ?, ?)")
+          .run(qaidaId, "Section 1: Individual Arabic Letters (Mufradat)", "section", "Alphabet recognition and throat/tongue articulation points.", 1)
+      ).lastInsertRowid;
+      await db
+        .prepare("INSERT INTO course_lessons (course_id, section_id, title, lesson_type, content_text, resource_url, duration_minutes, is_preview, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
+        .run(qaidaId, s1, "Lesson 1: Mufradat Overview & Shapes", "lesson", "Interactive recognition of all 29 Arabic letters.", "", 20, 1, 1);
     }
   }
 }

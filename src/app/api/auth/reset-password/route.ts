@@ -19,9 +19,9 @@ export async function POST(req: Request) {
     );
   }
 
-  const db = getDb();
+  const db = await getDb();
   const hashed = hashToken(parsed.data.token.trim());
-  const user = db
+  const user = await db
     .prepare(
       "SELECT id, email, password_reset_expires FROM users WHERE password_reset_token = ?"
     )
@@ -34,12 +34,12 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Reset token has expired. Please request a new one." }, { status: 400 });
   }
 
-  db.prepare(
+  await db.prepare(
     `UPDATE users
      SET password_hash = ?, password_reset_token = NULL, password_reset_expires = NULL, updated_at = datetime('now')
      WHERE id = ?`
   ).run(hashPassword(parsed.data.password), user.id);
 
-  logAudit(null, "PASSWORD_RESET_COMPLETED", "user", user.id, `Password securely reset for ${user.email}.`);
+  await logAudit(null, "PASSWORD_RESET_COMPLETED", "user", user.id, `Password securely reset for ${user.email}.`);
   return NextResponse.json({ ok: true, message: "Password updated successfully. You may now sign in." });
 }

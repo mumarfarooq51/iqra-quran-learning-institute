@@ -25,9 +25,9 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Invalid attendance payload." }, { status: 400 });
   }
 
-  const db = getDb();
+  const db = await getDb();
   if (auth.user.role === "teacher") {
-    const owns = db
+    const owns = await db
       .prepare("SELECT id FROM classes WHERE id = ? AND teacher_id = ?")
       .get(parsed.data.classId, auth.user.id);
     if (!owns) {
@@ -47,7 +47,7 @@ export async function POST(req: Request) {
   );
 
   for (const r of parsed.data.records) {
-    if (auth.user.role === "teacher" && !checkEnrolled.get(parsed.data.classId, r.studentId)) {
+    if (auth.user.role === "teacher" && !await checkEnrolled.get(parsed.data.classId, r.studentId)) {
       return NextResponse.json(
         { error: `Forbidden: student #${r.studentId} is not enrolled in this class.` },
         { status: 403 }
@@ -56,7 +56,7 @@ export async function POST(req: Request) {
   }
 
   for (const r of parsed.data.records) {
-    upsert.run(
+    await upsert.run(
       parsed.data.classId,
       r.studentId,
       parsed.data.date,
@@ -66,7 +66,7 @@ export async function POST(req: Request) {
     );
   }
 
-  logAudit(
+  await logAudit(
     auth.user,
     "ATTENDANCE_MARKED",
     "class",

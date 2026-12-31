@@ -12,13 +12,12 @@ export default async function AdmissionsPage({
   searchParams: Promise<{ courseId?: string }>;
 }) {
   const sp = await searchParams;
-  const db = getDb();
+  const db = await getDb();
   const user = await getSessionUser();
-  const settings = getInstitutionSettings();
-  const courses = db
-    .prepare("SELECT * FROM courses WHERE is_active = 1 AND status = 'published' ORDER BY id ASC")
-    .all()
-    .map((r) => ({ ...r })) as unknown as Course[];
+  const settings = await getInstitutionSettings();
+  const courses = (
+    await db.prepare("SELECT * FROM courses WHERE is_active = 1 AND status = 'published' ORDER BY id ASC").all()
+  ).map((r) => ({ ...r })) as unknown as Course[];
 
   return (
     <AdmissionsClient

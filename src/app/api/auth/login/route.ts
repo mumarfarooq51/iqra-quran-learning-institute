@@ -33,17 +33,17 @@ export async function POST(req: Request) {
       );
     }
 
-    const db = getDb();
+    const db = await getDb();
     const identifier = parsed.data.email.trim().toLowerCase();
     const storageMode = process.env.VERCEL ? "vercel_tmp_ephemeral" : "local_sqlite";
-    const user = db
+    const user = await db
       .prepare(
         "SELECT * FROM users WHERE LOWER(email) = ? OR (username IS NOT NULL AND LOWER(username) = ?)"
       )
       .get(identifier, identifier) as ExtendedDbUser | undefined;
 
     if (!user) {
-      const totalUsers = (db.prepare("SELECT COUNT(*) as c FROM users").get() as { c: number }).c;
+      const totalUsers = (await db.prepare("SELECT COUNT(*) as c FROM users").get() as { c: number }).c;
       console.warn("[auth/login] FAILED", {
         reason: "user_not_found",
         identifier,
@@ -132,7 +132,7 @@ export async function POST(req: Request) {
     });
     setSessionCookie(response, token);
 
-    logAudit(
+    await logAudit(
       {
         id: user.id,
         email: user.email,

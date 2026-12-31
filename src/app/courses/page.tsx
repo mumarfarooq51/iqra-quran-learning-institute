@@ -7,11 +7,11 @@ import type { Course } from "@/types";
 export const dynamic = "force-dynamic";
 
 export default async function CoursesPage() {
-  const db = getDb();
+  const db = await getDb();
   const user = await getSessionUser();
-  const settings = getInstitutionSettings();
+  const settings = await getInstitutionSettings();
   const courses = toPlain(
-    db
+    await db
       .prepare(
         `SELECT c.*, u.full_name as teacher_name,
                 (SELECT COUNT(*) FROM course_lessons l WHERE l.course_id = c.id) as lesson_count,

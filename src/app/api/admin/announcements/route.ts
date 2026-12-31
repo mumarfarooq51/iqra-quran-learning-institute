@@ -24,8 +24,8 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Please provide title and message." }, { status: 400 });
   }
 
-  const db = getDb();
-  const res = db
+  const db = await getDb();
+  const res = await db
     .prepare(
       `INSERT INTO announcements (title_en, title_ur, title_ar, body_en, body_ur, body_ar, audience, is_pinned, created_by)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
@@ -42,7 +42,7 @@ export async function POST(req: Request) {
       auth.user.id
     );
 
-  logAudit(auth.user, "ANNOUNCEMENT_PUBLISHED", "announcement", Number(res.lastInsertRowid), `Published "${parsed.data.titleEn}" (${parsed.data.audience}).`);
+  await logAudit(auth.user, "ANNOUNCEMENT_PUBLISHED", "announcement", Number(res.lastInsertRowid), `Published "${parsed.data.titleEn}" (${parsed.data.audience}).`);
   return NextResponse.json({ ok: true, id: Number(res.lastInsertRowid) }, { status: 201 });
 }
 
@@ -55,8 +55,8 @@ export async function PATCH(req: Request) {
     return NextResponse.json({ error: "Invalid inquiry update." }, { status: 400 });
   }
 
-  const db = getDb();
-  db.prepare("UPDATE inquiries SET status = ? WHERE id = ?").run(body.status, body.inquiryId);
+  const db = await getDb();
+  await db.prepare("UPDATE inquiries SET status = ? WHERE id = ?").run(body.status, body.inquiryId);
   return NextResponse.json({ ok: true });
 }
 
@@ -68,7 +68,7 @@ export async function DELETE(req: Request) {
   const id = Number(searchParams.get("id"));
   if (!id) return NextResponse.json({ error: "Missing announcement id." }, { status: 400 });
 
-  getDb().prepare("DELETE FROM announcements WHERE id = ?").run(id);
-  logAudit(auth.user, "ANNOUNCEMENT_DELETED", "announcement", id, "Removed announcement.");
+  await (await getDb()).prepare("DELETE FROM announcements WHERE id = ?").run(id);
+  await logAudit(auth.user, "ANNOUNCEMENT_DELETED", "announcement", id, "Removed announcement.");
   return NextResponse.json({ ok: true });
 }

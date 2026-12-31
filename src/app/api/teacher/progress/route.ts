@@ -27,15 +27,15 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Please check all Quran progress fields." }, { status: 400 });
   }
 
-  const db = getDb();
+  const db = await getDb();
   if (auth.user.role === "teacher") {
-    const owns = db
+    const owns = await db
       .prepare("SELECT id FROM classes WHERE id = ? AND teacher_id = ?")
       .get(parsed.data.classId, auth.user.id);
     if (!owns) {
       return NextResponse.json({ error: "You are not assigned to this class." }, { status: 403 });
     }
-    const enrolled = db
+    const enrolled = await db
       .prepare("SELECT id FROM enrollments WHERE class_id = ? AND student_id = ? AND status = 'active'")
       .get(parsed.data.classId, parsed.data.studentId);
     if (!enrolled) {
@@ -43,7 +43,7 @@ export async function POST(req: Request) {
     }
   }
 
-  const res = db
+  const res = await db
     .prepare(
       `INSERT INTO quran_progress (student_id, class_id, teacher_id, record_date, lesson_type, surah_name, juz_number, ayah_from, ayah_to, lines_or_pages, quality, remarks)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
@@ -63,7 +63,7 @@ export async function POST(req: Request) {
       parsed.data.remarks?.trim() || null
     );
 
-  logAudit(
+  await logAudit(
     auth.user,
     "PROGRESS_LOGGED",
     "quran_progress",

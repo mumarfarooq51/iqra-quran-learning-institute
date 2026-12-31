@@ -22,8 +22,8 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Please check all payment details." }, { status: 400 });
   }
 
-  const db = getDb();
-  const inv = db
+  const db = await getDb();
+  const inv = await db
     .prepare("SELECT id, invoice_number, student_id, total_amount, paid_amount FROM invoices WHERE id = ?")
     .get(parsed.data.invoiceId) as
     | { id: number; invoice_number: string; student_id: number; total_amount: number; paid_amount: number }
@@ -41,10 +41,10 @@ export async function POST(req: Request) {
     );
   }
 
-  const count = (db.prepare("SELECT COUNT(*) as c FROM payments").get() as { c: number }).c;
+  const count = (await db.prepare("SELECT COUNT(*) as c FROM payments").get() as { c: number }).c;
   const receiptNo = `RCP-${new Date().getFullYear()}-${String(5001 + count)}`;
 
-  const res = db
+  const res = await db
     .prepare(
       `INSERT INTO payments (receipt_number, invoice_id, student_id, amount, payment_method, reference_no, payment_date, recorded_by, notes)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
@@ -63,13 +63,13 @@ export async function POST(req: Request) {
 
   const newPaid = inv.paid_amount + parsed.data.amount;
   const newStatus = newPaid >= inv.total_amount - 0.01 ? "paid" : "partial";
-  db.prepare("UPDATE invoices SET paid_amount = ?, status = ? WHERE id = ?").run(
+  await db.prepare("UPDATE invoices SET paid_amount = ?, status = ? WHERE id = ?").run(
     newPaid,
     newStatus,
     inv.id
   );
 
-  logAudit(
+  await logAudit(
     auth.user,
     "PAYMENT_RECORDED",
     "payment",

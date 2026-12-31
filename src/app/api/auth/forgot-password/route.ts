@@ -15,9 +15,9 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Please enter a valid email address." }, { status: 400 });
   }
 
-  const db = getDb();
+  const db = await getDb();
   const emailNorm = parsed.data.email.trim().toLowerCase();
-  const user = db.prepare("SELECT id, email, role FROM users WHERE LOWER(email) = ?").get(emailNorm) as
+  const user = await db.prepare("SELECT id, email, role FROM users WHERE LOWER(email) = ?").get(emailNorm) as
     | { id: number; email: string; role: string }
     | undefined;
 
@@ -25,11 +25,11 @@ export async function POST(req: Request) {
     const rawToken = crypto.randomBytes(32).toString("hex");
     const hashed = hashToken(rawToken);
     const expires = new Date(Date.now() + 60 * 60 * 1000).toISOString();
-    db.prepare(
+    await db.prepare(
       "UPDATE users SET password_reset_token = ?, password_reset_expires = ? WHERE id = ?"
     ).run(hashed, expires, user.id);
 
-    logAudit(
+    await logAudit(
       null,
       "PASSWORD_RESET_REQUESTED",
       "user",

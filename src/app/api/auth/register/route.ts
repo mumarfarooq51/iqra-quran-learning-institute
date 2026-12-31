@@ -51,21 +51,21 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Passwords do not match." }, { status: 400 });
     }
 
-    const db = getDb();
+    const db = await getDb();
     const emailNorm = d.email.trim().toLowerCase();
     const userNorm = d.username.trim().toLowerCase();
 
-    const existsEmail = db.prepare("SELECT id FROM users WHERE LOWER(email) = ?").get(emailNorm);
+    const existsEmail = await db.prepare("SELECT id FROM users WHERE LOWER(email) = ?").get(emailNorm);
     if (existsEmail) {
       return NextResponse.json({ error: "An account with this email address already exists." }, { status: 409 });
     }
-    const existsUser = db.prepare("SELECT id FROM users WHERE username IS NOT NULL AND LOWER(username) = ?").get(userNorm);
+    const existsUser = await db.prepare("SELECT id FROM users WHERE username IS NOT NULL AND LOWER(username) = ?").get(userNorm);
     if (existsUser) {
       return NextResponse.json({ error: "This username is already taken. Please choose another." }, { status: 409 });
     }
 
     // Saved strictly as PENDING_APPROVAL and is_active = 0 (cannot log in until Super Admin approves!)
-    const res = db
+    const res = await db
       .prepare(
         `INSERT INTO users (
           email, username, password_hash, full_name, role, phone, gender, country, preferred_lang,
@@ -87,11 +87,11 @@ export async function POST(req: Request) {
 
     const newUserId = Number(res.lastInsertRowid);
 
-    db.prepare(
+    await db.prepare(
       "INSERT INTO approval_history (user_id, actor_id, actor_email, action, reason) VALUES (?, NULL, ?, 'REGISTERED', ?)"
     ).run(newUserId, emailNorm, `Self-registered as ${d.role}; awaiting Super Admin approval.`);
 
-    db.prepare(
+    await db.prepare(
       "INSERT INTO notifications (user_id, title, body, type) VALUES (?, ?, ?, 'info')"
     ).run(
       newUserId,
@@ -99,7 +99,7 @@ export async function POST(req: Request) {
       "Your account request has been submitted and is pending Super Admin review."
     );
 
-    logAudit(
+    await logAudit(
       null,
       "USER_REGISTERED_PENDING",
       "user",

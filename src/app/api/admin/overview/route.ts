@@ -7,10 +7,10 @@ export async function GET() {
   const auth = await requireApiAuth(["admin", "super_admin"]);
   if ("error" in auth) return auth.error;
 
-  const db = getDb();
-  const settings = getInstitutionSettings();
+  const db = await getDb();
+  const settings = await getInstitutionSettings();
 
-  const users = db
+  const users = await db
     .prepare(
       `SELECT id, email, username, full_name, role, phone, gender, country, preferred_lang,
               is_active, account_status, rejection_reason, avatar_initials, specialization, created_at
@@ -18,7 +18,7 @@ export async function GET() {
     )
     .all() as Array<{ role: string; is_active: number; account_status?: string }>;
 
-  const parentLinks = db
+  const parentLinks = await db
     .prepare(
       `SELECT ps.id, ps.parent_id, ps.student_id, ps.relationship,
               p.full_name as parent_name, s.full_name as student_name
@@ -28,8 +28,8 @@ export async function GET() {
     )
     .all();
 
-  const courses = toPlain(db.prepare("SELECT * FROM courses ORDER BY id ASC").all());
-  const classes = db
+  const courses = toPlain(await db.prepare("SELECT * FROM courses ORDER BY id ASC").all());
+  const classes = await db
     .prepare(
       `SELECT cl.*, c.title_en as course_title, u.full_name as teacher_name,
               (SELECT COUNT(*) FROM enrollments e WHERE e.class_id = cl.id AND e.status = 'active') as enrolled_count
@@ -40,7 +40,7 @@ export async function GET() {
     )
     .all();
 
-  const admissions = db
+  const admissions = await db
     .prepare(
       `SELECT a.*, c.title_en as course_title
        FROM admissions a
@@ -49,15 +49,15 @@ export async function GET() {
     )
     .all() as Array<{ status: string }>;
 
-  const announcements = db
+  const announcements = await db
     .prepare("SELECT * FROM announcements ORDER BY is_pinned DESC, created_at DESC")
     .all();
 
-  const inquiries = db
+  const inquiries = await db
     .prepare("SELECT * FROM inquiries ORDER BY CASE WHEN status = 'new' THEN 0 ELSE 1 END, created_at DESC")
     .all() as Array<{ status: string }>;
 
-  const attStats = db
+  const attStats = await db
     .prepare(
       `SELECT status, COUNT(*) as count FROM attendance GROUP BY status`
     )
@@ -69,7 +69,7 @@ export async function GET() {
     .reduce((sum, r) => sum + r.count, 0);
   const attendanceRate = totalAtt > 0 ? Math.round((presentAtt / totalAtt) * 100) : 100;
 
-  const finSummary = db
+  const finSummary = await db
     .prepare(
       `SELECT
          COALESCE(SUM(CASE WHEN status != 'cancelled' THEN total_amount ELSE 0 END), 0) as billed,
@@ -85,7 +85,7 @@ export async function GET() {
 
   const auditLogs =
     auth.user.role === "super_admin"
-      ? db.prepare("SELECT * FROM audit_logs ORDER BY created_at DESC, id DESC LIMIT 100").all()
+      ? await db.prepare("SELECT * FROM audit_logs ORDER BY created_at DESC, id DESC LIMIT 100").all()
       : [];
 
   return NextResponse.json({

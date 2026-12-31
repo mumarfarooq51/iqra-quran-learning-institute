@@ -62,7 +62,7 @@ export async function GET(req: Request) {
   const auth = await requireApiAuth(["admin", "super_admin", "teacher"]);
   if ("error" in auth) return auth.error;
 
-  const db = getDb();
+  const db = await getDb();
   const { searchParams } = new URL(req.url);
 
   const search = (searchParams.get("search") || "").trim().toLowerCase();
@@ -129,14 +129,14 @@ export async function GET(req: Request) {
               ? "ORDER BY enrollment_count DESC, c.id DESC"
               : "ORDER BY c.id DESC";
 
-  const totalRow = db
+  const totalRow = await db
     .prepare(`SELECT COUNT(*) as total FROM courses c ${whereSql}`)
     .get(...params) as { total: number };
   const total = totalRow.total;
   const totalPages = Math.max(1, Math.ceil(total / limit));
   const offset = (page - 1) * limit;
 
-  const rows = db
+  const rows = await db
     .prepare(
       `SELECT c.*,
               u.full_name as teacher_name,
@@ -151,7 +151,7 @@ export async function GET(req: Request) {
     )
     .all(...params, limit, offset);
 
-  const summary = db
+  const summary = await db
     .prepare(
       `SELECT
          COUNT(*) as totalCourses,
@@ -166,15 +166,15 @@ export async function GET(req: Request) {
     .get() as Record<string, number>;
 
   const totalEnrollments = (
-    db.prepare("SELECT COUNT(*) as c FROM enrollments WHERE status = 'active'").get() as { c: number }
+    await db.prepare("SELECT COUNT(*) as c FROM enrollments WHERE status = 'active'").get() as { c: number }
   ).c;
 
-  const teachers = db
+  const teachers = await db
     .prepare("SELECT id, full_name, specialization FROM users WHERE role = 'teacher' AND is_active = 1 ORDER BY full_name ASC")
     .all();
 
   const departments = (
-    db.prepare("SELECT DISTINCT department FROM courses WHERE department IS NOT NULL AND department != '' ORDER BY department ASC").all() as Array<{ department: string }>
+    await db.prepare("SELECT DISTINCT department FROM courses WHERE department IS NOT NULL AND department != '' ORDER BY department ASC").all() as Array<{ department: string }>
   ).map((d) => d.department);
 
   return NextResponse.json({
@@ -200,14 +200,14 @@ export async function POST(req: Request) {
   if ("error" in auth) return auth.error;
 
   const body = await req.json();
-  const db = getDb();
+  const db = await getDb();
 
   if (body?.type === "class") {
     const parsed = classSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json({ error: "Invalid class details." }, { status: 400 });
     }
-    const res = db
+    const res = await db
       .prepare(
         `INSERT INTO classes (course_id, teacher_id, name, schedule_days, schedule_time, timezone, meeting_link, room_label, max_students, status)
          VALUES (?, ?, ?, ?, ?, ?, ?, 'Virtual Hall', ?, 'active')`
@@ -223,7 +223,7 @@ export async function POST(req: Request) {
         parsed.data.maxStudents
       );
 
-    logAudit(
+    await logAudit(
       auth.user,
       "CLASS_CREATED",
       "class",
@@ -245,22 +245,22 @@ export async function POST(req: Request) {
   const baseSlug = slugify(d.slug || d.titleEn) || `course-${Date.now()}`;
   let finalSlug = baseSlug;
   let counter = 1;
-  while (db.prepare("SELECT id FROM courses WHERE slug = ?").get(finalSlug)) {
+  while (await db.prepare("SELECT id FROM courses WHERE slug = ?").get(finalSlug)) {
     counter += 1;
     finalSlug = `${baseSlug}-${counter}`;
   }
 
-  const count = (db.prepare("SELECT COUNT(*) as c FROM courses").get() as { c: number }).c;
+  const count = (await db.prepare("SELECT COUNT(*) as c FROM courses").get() as { c: number }).c;
   const code = (d.code?.trim().toUpperCase() || `IQR-${600 + count + 1}`).replace(/[^A-Z0-9-]/g, "");
   let finalCode = code;
-  if (db.prepare("SELECT id FROM courses WHERE code = ?").get(finalCode)) {
+  if (await db.prepare("SELECT id FROM courses WHERE code = ?").get(finalCode)) {
     finalCode = `${code}-${count + 1}`;
   }
 
   const fee = d.isFree ? 0 : d.monthlyFee;
   const isActive = d.status === "archived" ? 0 : 1;
 
-  const res = db
+  const res = await db
     .prepare(
       `INSERT INTO courses (
         code, slug, title_en, title_ur, title_ar,
@@ -302,7 +302,7 @@ export async function POST(req: Request) {
     );
 
   const newId = Number(res.lastInsertRowid);
-  logAudit(
+  await logAudit(
     auth.user,
     "COURSE_CREATED",
     "course",

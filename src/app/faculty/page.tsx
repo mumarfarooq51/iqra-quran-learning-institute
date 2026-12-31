@@ -8,17 +8,18 @@ import { PublicFooter } from "@/components/layout/PublicFooter";
 export const dynamic = "force-dynamic";
 
 export default async function FacultyPage() {
-  const db = getDb();
+  const db = await getDb();
   const user = await getSessionUser();
-  const settings = getInstitutionSettings();
+  const settings = await getInstitutionSettings();
 
-  const teachers = db
-    .prepare(
-      `SELECT id, full_name, email, bio, specialization, country, avatar_initials, gender
-       FROM users WHERE role = 'teacher' AND is_active = 1 ORDER BY id ASC`
-    )
-    .all()
-    .map((r) => ({ ...r })) as Array<{
+  const teachers = (
+    await db
+      .prepare(
+        `SELECT id, full_name, email, bio, specialization, country, avatar_initials, gender
+         FROM users WHERE role = 'teacher' AND is_active = 1 ORDER BY id ASC`
+      )
+      .all()
+  ).map((r) => ({ ...r })) as Array<{
     id: number;
     full_name: string;
     email: string;

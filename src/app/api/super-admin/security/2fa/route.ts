@@ -9,9 +9,9 @@ import { logAudit } from "@/lib/audit";
 export async function GET() {
   const auth = await requireApiAuth(["super_admin"]);
   if ("error" in auth) return auth.error;
-  const row = getDb()
+  const row = await (await getDb())
     .prepare("SELECT two_factor_enabled FROM users WHERE id = ?")
-    .get(auth.user.id) as { two_factor_enabled?: number } | undefined;
+    .get<{ two_factor_enabled?: number }>(auth.user.id);
   return NextResponse.json({ enabled: Boolean(row?.two_factor_enabled) });
 }
 
@@ -27,10 +27,10 @@ export async function POST(req: Request) {
   const parsed = schema.safeParse(await req.json());
   if (!parsed.success) return NextResponse.json({ error: "Invalid request." }, { status: 400 });
 
-  const db = getDb();
+  const db = await getDb();
   if (parsed.data.action === "setup") {
     const secret = generateTotpSecret();
-    db.prepare("UPDATE users SET two_factor_secret = ?, two_factor_enabled = 0 WHERE id = ?").run(
+    await db.prepare("UPDATE users SET two_factor_secret = ?, two_factor_enabled = 0 WHERE id = ?").run(
       encryptSecret(secret),
       auth.user.id
     );
@@ -42,20 +42,20 @@ export async function POST(req: Request) {
   }
 
   if (parsed.data.action === "enable") {
-    const row = db.prepare("SELECT two_factor_secret FROM users WHERE id = ?").get(auth.user.id) as { two_factor_secret: string | null } | undefined;
+    const row = await db.prepare("SELECT two_factor_secret FROM users WHERE id = ?").get(auth.user.id) as { two_factor_secret: string | null } | undefined;
     if (!row?.two_factor_secret) return NextResponse.json({ error: "Start 2FA setup first." }, { status: 400 });
     const raw = decryptSecret(row.two_factor_secret);
     if (!verifyTotp(raw, parsed.data.code || "")) {
       return NextResponse.json({ error: "Invalid 6-digit verification code." }, { status: 400 });
     }
-    db.prepare("UPDATE users SET two_factor_enabled = 1 WHERE id = ?").run(auth.user.id);
-    logAudit(auth.user, "2FA_ENABLED", "user", auth.user.id, "Enabled TOTP two-factor authentication for Super Admin.");
+    await db.prepare("UPDATE users SET two_factor_enabled = 1 WHERE id = ?").run(auth.user.id);
+    await logAudit(auth.user, "2FA_ENABLED", "user", auth.user.id, "Enabled TOTP two-factor authentication for Super Admin.");
     return NextResponse.json({ ok: true, enabled: true });
   }
 
   if (parsed.data.action === "disable") {
-    db.prepare("UPDATE users SET two_factor_enabled = 0, two_factor_secret = NULL WHERE id = ?").run(auth.user.id);
-    logAudit(auth.user, "2FA_DISABLED", "user", auth.user.id, "Disabled TOTP two-factor authentication.");
+    await db.prepare("UPDATE users SET two_factor_enabled = 0, two_factor_secret = NULL WHERE id = ?").run(auth.user.id);
+    await logAudit(auth.user, "2FA_DISABLED", "user", auth.user.id, "Disabled TOTP two-factor authentication.");
     return NextResponse.json({ ok: true, enabled: false });
   }
 

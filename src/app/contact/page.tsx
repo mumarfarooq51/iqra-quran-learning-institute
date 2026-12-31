@@ -6,6 +6,6 @@ export const dynamic = "force-dynamic";
 
 export default async function ContactPage() {
   const user = await getSessionUser();
-  const settings = getInstitutionSettings();
+  const settings = await getInstitutionSettings();
   return <ContactClient user={user} settings={settings} />;
 }

@@ -1,81 +1,170 @@
 import fs from "node:fs";
 import path from "node:path";
-import { DatabaseSync } from "node:sqlite";
+import { createClient, type Client, type InArgs, type InValue } from "@libsql/client";
 import { SCHEMA_SQL } from "./schema";
 import { seedDatabase } from "./seed";
 import { runMigrations } from "./migrations";
 
-const globalForDb = globalThis as unknown as {
-  __iqraDb?: DatabaseSync;
-  __iqraMigrated?: boolean;
-};
+export type SqlValue = string | number | bigint | Uint8Array | ArrayBuffer | null;
 
-export function getDataDir(): string {
-  return process.env.VERCEL ? "/tmp/data" : path.join(process.cwd(), "data");
+export interface RunResult {
+  lastInsertRowid: number;
+  changes: number;
 }
 
-function ensureDir(dir: string): boolean {
+export interface PreparedStatement {
+  get<T = Record<string, unknown>>(...args: SqlValue[]): Promise<T | undefined>;
+  all<T = Record<string, unknown>>(...args: SqlValue[]): Promise<T[]>;
+  run(...args: SqlValue[]): Promise<RunResult>;
+}
+
+export interface DbAdapter {
+  prepare(sql: string): PreparedStatement;
+  exec(sql: string): Promise<void>;
+  isPersistentRemote: boolean;
+  storageDescription: string;
+}
+
+function normalizeArgs(args: SqlValue[]): InArgs {
+  return args.map((v) => (v === undefined ? null : (v as InValue)));
+}
+
+function rowToPlain<T>(row: Record<string, unknown>): T {
+  const out: Record<string, unknown> = {};
+  for (const key of Object.keys(row)) {
+    const val = row[key];
+    out[key] = typeof val === "bigint" ? Number(val) : val;
+  }
+  return out as T;
+}
+
+function createAdapter(client: Client, isRemote: boolean, desc: string): DbAdapter {
+  return {
+    isPersistentRemote: isRemote,
+    storageDescription: desc,
+    prepare(sql: string): PreparedStatement {
+      return {
+        async get<T = Record<string, unknown>>(...args: SqlValue[]): Promise<T | undefined> {
+          const rs = await client.execute({ sql, args: normalizeArgs(args) });
+          const first = rs.rows[0] as unknown as Record<string, unknown> | undefined;
+          return first ? rowToPlain<T>(first) : undefined;
+        },
+        async all<T = Record<string, unknown>>(...args: SqlValue[]): Promise<T[]> {
+          const rs = await client.execute({ sql, args: normalizeArgs(args) });
+          return rs.rows.map((r) => rowToPlain<T>(r as unknown as Record<string, unknown>));
+        },
+        async run(...args: SqlValue[]): Promise<RunResult> {
+          const rs = await client.execute({ sql, args: normalizeArgs(args) });
+          return {
+            lastInsertRowid: rs.lastInsertRowid !== undefined ? Number(rs.lastInsertRowid) : 0,
+            changes: Number(rs.rowsAffected || 0),
+          };
+        },
+      };
+    },
+    async exec(sql: string): Promise<void> {
+      // Split multi-statement SQL safely while skipping comments/empty statements
+      await client.executeMultiple(sql);
+    },
+  };
+}
+
+const globalForDb = globalThis as unknown as {
+  __iqraDbPromise?: Promise<DbAdapter>;
+  __iqraDbWarned?: boolean;
+};
+
+function resolveDbConnection(): { url: string; authToken?: string; isRemote: boolean; desc: string } {
+  const remoteUrl =
+    process.env.TURSO_DATABASE_URL ||
+    (process.env.DATABASE_URL &&
+    (process.env.DATABASE_URL.startsWith("libsql://") ||
+      process.env.DATABASE_URL.startsWith("https://") ||
+      process.env.DATABASE_URL.startsWith("http://"))
+      ? process.env.DATABASE_URL
+      : "");
+
+  const authToken = process.env.TURSO_AUTH_TOKEN || process.env.DATABASE_AUTH_TOKEN || undefined;
+
+  if (remoteUrl) {
+    return {
+      url: remoteUrl,
+      authToken,
+      isRemote: true,
+      desc: "turso_libsql_remote",
+    };
+  }
+
+  // Fallback for local dev or unconfigured Vercel preview
+  const isVercel = Boolean(process.env.VERCEL);
+  const dataDir = isVercel ? "/tmp/data" : path.join(process.cwd(), "data");
+  const dbPath =
+    process.env.DATABASE_PATH && !process.env.DATABASE_PATH.startsWith("libsql://")
+      ? process.env.DATABASE_PATH
+      : path.join(dataDir, "iqra-lms.db");
+
   try {
+    const dir = path.dirname(dbPath);
     if (!fs.existsSync(dir)) {
       fs.mkdirSync(dir, { recursive: true });
     }
-    return true;
-  } catch (err) {
-    console.warn(`[db] Unable to create directory "${dir}":`, err);
-    return false;
-  }
-}
-
-export function getDb(): DatabaseSync {
-  if (globalForDb.__iqraDb) {
-    if (!globalForDb.__iqraMigrated) {
-      runMigrations(globalForDb.__iqraDb);
-      globalForDb.__iqraMigrated = true;
-    }
-    return globalForDb.__iqraDb;
-  }
-
-  const isVercel = Boolean(process.env.VERCEL);
-  const dataDir = getDataDir();
-  let dbPath =
-    process.env.DATABASE_PATH || path.join(dataDir, "iqra-lms.db");
-
-  // If on Vercel and a read-only bundled DB exists in /var/task/data, copy it once to writable /tmp/data
-  if (isVercel && !process.env.DATABASE_PATH) {
-    const bundledDb = path.join(process.cwd(), "data", "iqra-lms.db");
-    if (ensureDir(dataDir) && !fs.existsSync(dbPath) && fs.existsSync(bundledDb)) {
-      try {
-        fs.copyFileSync(bundledDb, dbPath);
-      } catch (err) {
-        console.warn("[db] Could not copy bundled database to /tmp/data:", err);
+    if (isVercel && !fs.existsSync(dbPath)) {
+      const bundledDb = path.join(process.cwd(), "data", "iqra-lms.db");
+      if (fs.existsSync(bundledDb)) {
+        try {
+          fs.copyFileSync(bundledDb, dbPath);
+        } catch {
+          // ignore read-only copy failure
+        }
       }
     }
+  } catch (err) {
+    console.warn("[db] Directory setup warning:", err);
   }
 
-  let db: DatabaseSync;
-  const dir = path.dirname(dbPath);
-  if (ensureDir(dir)) {
-    try {
-      db = new DatabaseSync(dbPath);
-    } catch (err) {
-      console.warn(`[db] Failed opening SQLite at "${dbPath}", falling back to /tmp/data:`, err);
-      const fallbackDir = "/tmp/data";
-      dbPath = path.join(fallbackDir, "iqra-lms.db");
-      db = ensureDir(fallbackDir) ? new DatabaseSync(dbPath) : new DatabaseSync(":memory:");
-    }
-  } else {
-    const fallbackDir = "/tmp/data";
-    dbPath = path.join(fallbackDir, "iqra-lms.db");
-    db = ensureDir(fallbackDir) ? new DatabaseSync(dbPath) : new DatabaseSync(":memory:");
+  if (isVercel && !globalForDb.__iqraDbWarned) {
+    globalForDb.__iqraDbWarned = true;
+    console.warn(
+      "[db] WARNING: TURSO_DATABASE_URL is not configured on Vercel. Falling back to ephemeral /tmp SQLite — add TURSO_DATABASE_URL and TURSO_AUTH_TOKEN in Vercel Environment Variables for persistent accounts across serverless instances."
+    );
   }
 
-  db.exec(SCHEMA_SQL);
-  seedDatabase(db);
-  runMigrations(db);
+  return {
+    url: `file:${dbPath.replace(/\\/g, "/")}`,
+    isRemote: false,
+    desc: isVercel ? "vercel_tmp_ephemeral" : "local_sqlite_file",
+  };
+}
 
-  globalForDb.__iqraDb = db;
-  globalForDb.__iqraMigrated = true;
-  return db;
+export function getDbStorageMode(): string {
+  return resolveDbConnection().desc;
+}
+
+export async function getDb(): Promise<DbAdapter> {
+  if (!globalForDb.__iqraDbPromise) {
+    globalForDb.__iqraDbPromise = (async () => {
+      const conn = resolveDbConnection();
+      const client = createClient({
+        url: conn.url,
+        authToken: conn.authToken,
+      });
+      const db = createAdapter(client, conn.isRemote, conn.desc);
+
+      // Avoid WAL PRAGMA error on remote Turso HTTP connections
+      const schemaSql = conn.isRemote
+        ? SCHEMA_SQL.replace(/PRAGMA\s+journal_mode\s*=\s*WAL;?/gi, "")
+        : SCHEMA_SQL;
+
+      await db.exec(schemaSql);
+      await seedDatabase(db);
+      await runMigrations(db);
+      return db;
+    })().catch((err) => {
+      globalForDb.__iqraDbPromise = undefined;
+      throw err;
+    });
+  }
+  return globalForDb.__iqraDbPromise;
 }
 
 export function toPlain<T>(value: T): T {
@@ -88,8 +177,8 @@ export function toPlain<T>(value: T): T {
   return value;
 }
 
-export function resetDbForExport(): Record<string, unknown[]> {
-  const db = getDb();
+export async function resetDbForExport(): Promise<Record<string, unknown[]>> {
+  const db = await getDb();
   const tables = [
     "settings",
     "users",
@@ -110,17 +199,23 @@ export function resetDbForExport(): Record<string, unknown[]> {
     "inquiries",
     "certificates",
     "audit_logs",
+    "course_sections",
+    "course_lessons",
+    "approval_history",
+    "admission_history",
+    "whatsapp_logs",
+    "notifications",
   ];
   const snapshot: Record<string, unknown[]> = {};
   for (const t of tables) {
     if (t === "users") {
-      snapshot[t] = db
+      snapshot[t] = await db
         .prepare(
-          "SELECT id, email, full_name, role, phone, gender, country, preferred_lang, is_active, avatar_initials, bio, specialization, created_at, updated_at FROM users"
+          "SELECT id, email, username, full_name, role, phone, gender, country, preferred_lang, is_active, account_status, avatar_initials, bio, specialization, created_at, updated_at FROM users"
         )
         .all();
     } else {
-      snapshot[t] = db.prepare(`SELECT * FROM ${t}`).all();
+      snapshot[t] = await db.prepare(`SELECT * FROM ${t}`).all();
     }
   }
   return snapshot;

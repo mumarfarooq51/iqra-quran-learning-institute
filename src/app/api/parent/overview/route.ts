@@ -7,10 +7,10 @@ export async function GET(req: Request) {
   const auth = await requireApiAuth(["parent", "super_admin", "admin"]);
   if ("error" in auth) return auth.error;
 
-  const db = getDb();
-  const settings = getInstitutionSettings();
+  const db = await getDb();
+  const settings = await getInstitutionSettings();
 
-  const children = db
+  const children = await db
     .prepare(
       `SELECT u.id, u.full_name, u.email, u.avatar_initials, u.country, ps.relationship
        FROM parent_student ps
@@ -35,7 +35,7 @@ export async function GET(req: Request) {
   }
   const activeChildId = Number.isInteger(requestedId) ? requestedId : children[0].id;
 
-  const enrollments = db
+  const enrollments = await db
     .prepare(
       `SELECT e.*, c.title_en, c.title_ur, c.title_ar, c.category,
               cl.name as class_name, cl.schedule_days, cl.schedule_time, cl.timezone, cl.meeting_link,
@@ -48,7 +48,7 @@ export async function GET(req: Request) {
     )
     .all(activeChildId);
 
-  const attendance = db
+  const attendance = await db
     .prepare(
       `SELECT a.*, cl.name as class_name
        FROM attendance a
@@ -62,7 +62,7 @@ export async function GET(req: Request) {
   const presentAtt = attendance.filter((a) => a.status === "present" || a.status === "late").length;
   const attendanceRate = totalAtt > 0 ? Math.round((presentAtt / totalAtt) * 100) : 100;
 
-  const progress = db
+  const progress = await db
     .prepare(
       `SELECT p.*, cl.name as class_name, u.full_name as teacher_name
        FROM quran_progress p
@@ -73,7 +73,7 @@ export async function GET(req: Request) {
     )
     .all(activeChildId);
 
-  const assignments = db
+  const assignments = await db
     .prepare(
       `SELECT a.*, cl.name as class_name, s.marks, s.feedback, s.status as submission_status, s.submitted_at
        FROM assignments a
@@ -84,7 +84,7 @@ export async function GET(req: Request) {
     )
     .all(activeChildId, activeChildId);
 
-  const invoices = db
+  const invoices = await db
     .prepare(
       `SELECT i.*, c.title_en as course_title
        FROM invoices i
@@ -94,7 +94,7 @@ export async function GET(req: Request) {
     )
     .all(activeChildId) as Array<{ total_amount: number; paid_amount: number; status: string }>;
 
-  const payments = db
+  const payments = await db
     .prepare(
       `SELECT p.*, i.invoice_number, i.billing_month
        FROM payments p
@@ -104,7 +104,7 @@ export async function GET(req: Request) {
     )
     .all(activeChildId);
 
-  const certificates = db
+  const certificates = await db
     .prepare(
       `SELECT cert.*, c.title_en as course_title
        FROM certificates cert
@@ -113,17 +113,17 @@ export async function GET(req: Request) {
     )
     .all(activeChildId);
 
-  const announcements = db
+  const announcements = await db
     .prepare(
       `SELECT * FROM announcements WHERE audience IN ('all', 'parents') ORDER BY is_pinned DESC, created_at DESC LIMIT 6`
     )
     .all();
 
-  const notifications = db
+  const notifications = await db
     .prepare("SELECT * FROM notifications WHERE user_id = ? ORDER BY created_at DESC LIMIT 15")
     .all(auth.user.id);
 
-  const recentActivities = db
+  const recentActivities = await db
     .prepare(
       `SELECT id, action, entity_type, details, created_at
        FROM audit_logs

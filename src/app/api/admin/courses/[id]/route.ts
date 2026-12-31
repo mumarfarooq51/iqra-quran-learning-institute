@@ -53,9 +53,9 @@ export async function GET(
   const courseId = Number(id);
   if (!courseId) return NextResponse.json({ error: "Invalid course ID" }, { status: 400 });
 
-  const db = getDb();
+  const db = await getDb();
   if (auth.user.role === "teacher") {
-    const allowed = db
+    const allowed = await db
       .prepare(
         `SELECT 1 FROM courses WHERE id = ? AND (assigned_teacher_id = ? OR EXISTS (SELECT 1 FROM classes cl WHERE cl.course_id = ? AND cl.teacher_id = ?))`
       )
@@ -65,7 +65,7 @@ export async function GET(
     }
   }
 
-  const course = db
+  const course = await db
     .prepare(
       `SELECT c.*, u.full_name as teacher_name,
               (SELECT COUNT(*) FROM enrollments e WHERE e.course_id = c.id AND e.status = 'active') as enrollment_count
@@ -77,11 +77,11 @@ export async function GET(
 
   if (!course) return NextResponse.json({ error: "Course not found" }, { status: 404 });
 
-  const sections = db
+  const sections = await db
     .prepare("SELECT * FROM course_sections WHERE course_id = ? ORDER BY sort_order ASC, id ASC")
     .all(courseId) as Array<Record<string, unknown>>;
 
-  const lessons = db
+  const lessons = await db
     .prepare("SELECT * FROM course_lessons WHERE course_id = ? ORDER BY sort_order ASC, id ASC")
     .all(courseId) as Array<Record<string, unknown>>;
 
@@ -90,7 +90,7 @@ export async function GET(
     lessons: lessons.filter((l) => l.section_id === sec.id),
   }));
 
-  const enrollments = db
+  const enrollments = await db
     .prepare(
       `SELECT e.*, u.full_name as student_name, u.email as student_email, cl.name as class_name
        FROM enrollments e
@@ -119,8 +119,8 @@ export async function PATCH(
   const courseId = Number(id);
   if (!courseId) return NextResponse.json({ error: "Invalid course ID" }, { status: 400 });
 
-  const db = getDb();
-  const existing = db.prepare("SELECT * FROM courses WHERE id = ?").get(courseId) as Record<string, unknown> | undefined;
+  const db = await getDb();
+  const existing = await db.prepare("SELECT * FROM courses WHERE id = ?").get(courseId) as Record<string, unknown> | undefined;
   if (!existing) return NextResponse.json({ error: "Course not found" }, { status: 404 });
 
   const parsed = patchSchema.safeParse(await req.json());
@@ -131,18 +131,18 @@ export async function PATCH(
   const d = parsed.data;
 
   if (d.action === "publish") {
-    db.prepare("UPDATE courses SET status = 'published', is_active = 1, updated_at = datetime('now') WHERE id = ?").run(courseId);
-    logAudit(auth.user, "COURSE_PUBLISHED", "course", courseId, `Published course "${existing.title_en}".`);
+    await db.prepare("UPDATE courses SET status = 'published', is_active = 1, updated_at = datetime('now') WHERE id = ?").run(courseId);
+    await logAudit(auth.user, "COURSE_PUBLISHED", "course", courseId, `Published course "${existing.title_en}".`);
     return NextResponse.json({ ok: true, status: "published" });
   }
   if (d.action === "unpublish") {
-    db.prepare("UPDATE courses SET status = 'draft', is_active = 1, updated_at = datetime('now') WHERE id = ?").run(courseId);
-    logAudit(auth.user, "COURSE_UNPUBLISHED", "course", courseId, `Unpublished course "${existing.title_en}" to draft.`);
+    await db.prepare("UPDATE courses SET status = 'draft', is_active = 1, updated_at = datetime('now') WHERE id = ?").run(courseId);
+    await logAudit(auth.user, "COURSE_UNPUBLISHED", "course", courseId, `Unpublished course "${existing.title_en}" to draft.`);
     return NextResponse.json({ ok: true, status: "draft" });
   }
   if (d.action === "archive") {
-    db.prepare("UPDATE courses SET status = 'archived', is_active = 0, updated_at = datetime('now') WHERE id = ?").run(courseId);
-    logAudit(auth.user, "COURSE_ARCHIVED", "course", courseId, `Archived course "${existing.title_en}".`);
+    await db.prepare("UPDATE courses SET status = 'archived', is_active = 0, updated_at = datetime('now') WHERE id = ?").run(courseId);
+    await logAudit(auth.user, "COURSE_ARCHIVED", "course", courseId, `Archived course "${existing.title_en}".`);
     return NextResponse.json({ ok: true, status: "archived" });
   }
 
@@ -150,7 +150,7 @@ export async function PATCH(
   let nextSlug = String(existing.slug);
   if (d.slug && slugify(d.slug) && slugify(d.slug) !== existing.slug) {
     const candidate = slugify(d.slug);
-    const conflict = db.prepare("SELECT id FROM courses WHERE slug = ? AND id != ?").get(candidate, courseId);
+    const conflict = await db.prepare("SELECT id FROM courses WHERE slug = ? AND id != ?").get(candidate, courseId);
     if (conflict) {
       return NextResponse.json({ error: "This course slug is already in use." }, { status: 409 });
     }
@@ -162,7 +162,7 @@ export async function PATCH(
   const nextStatus = d.status || String(existing.status || "published");
   const nextActive = nextStatus === "archived" ? 0 : 1;
 
-  db.prepare(
+  await db.prepare(
     `UPDATE courses SET
       code = ?,
       slug = ?,
@@ -222,7 +222,7 @@ export async function PATCH(
     courseId
   );
 
-  logAudit(auth.user, "COURSE_UPDATED", "course", courseId, `Updated course "${d.titleEn || existing.title_en}".`);
+  await logAudit(auth.user, "COURSE_UPDATED", "course", courseId, `Updated course "${d.titleEn || existing.title_en}".`);
   return NextResponse.json({ ok: true, slug: nextSlug });
 }
 
@@ -237,9 +237,9 @@ export async function DELETE(
   const courseId = Number(id);
   if (!courseId) return NextResponse.json({ error: "Invalid course ID" }, { status: 400 });
 
-  const db = getDb();
+  const db = await getDb();
   if (auth.user.role === "teacher") {
-    const allowed = db
+    const allowed = await db
       .prepare(
         `SELECT 1 FROM courses WHERE id = ? AND (assigned_teacher_id = ? OR EXISTS (SELECT 1 FROM classes cl WHERE cl.course_id = ? AND cl.teacher_id = ?))`
       )
@@ -249,11 +249,11 @@ export async function DELETE(
     }
   }
 
-  const course = db.prepare("SELECT id, title_en FROM courses WHERE id = ?").get(courseId) as { id: number; title_en: string } | undefined;
+  const course = await db.prepare("SELECT id, title_en FROM courses WHERE id = ?").get(courseId) as { id: number; title_en: string } | undefined;
   if (!course) return NextResponse.json({ error: "Course not found" }, { status: 404 });
 
   const activeEnrollments = (
-    db.prepare("SELECT COUNT(*) as c FROM enrollments WHERE course_id = ? AND status = 'active'").get(courseId) as { c: number }
+    await db.prepare("SELECT COUNT(*) as c FROM enrollments WHERE course_id = ? AND status = 'active'").get(courseId) as { c: number }
   ).c;
 
   if (activeEnrollments > 0) {
@@ -267,7 +267,7 @@ export async function DELETE(
     );
   }
 
-  db.prepare("DELETE FROM courses WHERE id = ?").run(courseId);
-  logAudit(auth.user, "COURSE_DELETED", "course", courseId, `Deleted course "${course.title_en}".`);
+  await db.prepare("DELETE FROM courses WHERE id = ?").run(courseId);
+  await logAudit(auth.user, "COURSE_DELETED", "course", courseId, `Deleted course "${course.title_en}".`);
   return NextResponse.json({ ok: true });
 }

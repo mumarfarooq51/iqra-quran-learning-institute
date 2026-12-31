@@ -22,8 +22,8 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Please check all expense details." }, { status: 400 });
   }
 
-  const db = getDb();
-  const res = db
+  const db = await getDb();
+  const res = await db
     .prepare(
       `INSERT INTO expenses (category, title, amount, expense_date, paid_to, notes, recorded_by)
        VALUES (?, ?, ?, ?, ?, ?, ?)`
@@ -38,7 +38,7 @@ export async function POST(req: Request) {
       auth.user.id
     );
 
-  logAudit(auth.user, "EXPENSE_RECORDED", "expense", Number(res.lastInsertRowid), `Recorded expense "${parsed.data.title}" ($${parsed.data.amount}).`);
+  await logAudit(auth.user, "EXPENSE_RECORDED", "expense", Number(res.lastInsertRowid), `Recorded expense "${parsed.data.title}" ($${parsed.data.amount}).`);
   return NextResponse.json({ ok: true, id: Number(res.lastInsertRowid) }, { status: 201 });
 }
 
@@ -50,7 +50,7 @@ export async function DELETE(req: Request) {
   const id = Number(searchParams.get("id"));
   if (!id) return NextResponse.json({ error: "Missing expense id." }, { status: 400 });
 
-  getDb().prepare("DELETE FROM expenses WHERE id = ?").run(id);
-  logAudit(auth.user, "EXPENSE_DELETED", "expense", id, "Removed expense record.");
+  await (await getDb()).prepare("DELETE FROM expenses WHERE id = ?").run(id);
+  await logAudit(auth.user, "EXPENSE_DELETED", "expense", id, "Removed expense record.");
   return NextResponse.json({ ok: true });
 }

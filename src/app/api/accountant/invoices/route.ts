@@ -24,11 +24,11 @@ export async function POST(req: Request) {
   }
 
   const totalAmount = Math.max(0, parsed.data.amount - parsed.data.discount);
-  const db = getDb();
-  const count = (db.prepare("SELECT COUNT(*) as c FROM invoices").get() as { c: number }).c;
+  const db = await getDb();
+  const count = (await db.prepare("SELECT COUNT(*) as c FROM invoices").get() as { c: number }).c;
   const invNo = `INV-${new Date().getFullYear()}-${String(1001 + count)}`;
 
-  const res = db
+  const res = await db
     .prepare(
       `INSERT INTO invoices (invoice_number, student_id, course_id, billing_month, amount, discount, total_amount, paid_amount, due_date, status, notes, created_by)
        VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, 'pending', ?, ?)`
@@ -46,6 +46,6 @@ export async function POST(req: Request) {
       auth.user.id
     );
 
-  logAudit(auth.user, "INVOICE_CREATED", "invoice", invNo, `Issued invoice ${invNo} ($${totalAmount}) for student #${parsed.data.studentId}.`);
+  await logAudit(auth.user, "INVOICE_CREATED", "invoice", invNo, `Issued invoice ${invNo} ($${totalAmount}) for student #${parsed.data.studentId}.`);
   return NextResponse.json({ ok: true, id: Number(res.lastInsertRowid), invoiceNumber: invNo }, { status: 201 });
 }

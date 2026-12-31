@@ -18,9 +18,7 @@ export function LoginClient({ expired = false }: { expired?: boolean }) {
   const [requires2fa, setRequires2fa] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(
-    expired
-      ? "Your session expired or the account could not be found on this serverless instance. Please sign in again."
-      : null
+    expired ? "Your session has expired. Please sign in again." : null
   );
 
   // Clear stale cookie on expired session redirect to break any potential redirect loop

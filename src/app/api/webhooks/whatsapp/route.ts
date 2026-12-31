@@ -9,8 +9,8 @@ export async function GET(req: Request) {
   const token = searchParams.get("hub.verify_token");
   const challenge = searchParams.get("hub.challenge");
 
-  const db = getDb();
-  const cfg = db.prepare("SELECT webhook_verify_token FROM whatsapp_config WHERE id = 1").get() as
+  const db = await getDb();
+  const cfg = await db.prepare("SELECT webhook_verify_token FROM whatsapp_config WHERE id = 1").get() as
     | { webhook_verify_token: string | null }
     | undefined;
   const expected = cfg?.webhook_verify_token || process.env.WHATSAPP_WEBHOOK_VERIFY_TOKEN;
@@ -48,17 +48,17 @@ export async function POST(req: Request) {
         }>;
       }>;
     };
-    const db = getDb();
+    const db = await getDb();
     for (const entry of payload.entry || []) {
       for (const ch of entry.changes || []) {
         for (const st of ch.value?.statuses || []) {
           if (!st.id) continue;
           if (st.status === "failed") {
-            db.prepare(
+            await db.prepare(
               "UPDATE whatsapp_logs SET status = 'failed', error_message = ?, updated_at = datetime('now') WHERE provider_message_id = ?"
             ).run(st.errors?.[0]?.title || "Delivery failed on WhatsApp network", st.id);
           } else if (st.status === "delivered" || st.status === "read" || st.status === "sent") {
-            db.prepare(
+            await db.prepare(
               "UPDATE whatsapp_logs SET status = 'sent', error_message = NULL, updated_at = datetime('now') WHERE provider_message_id = ?"
             ).run(st.id);
           }

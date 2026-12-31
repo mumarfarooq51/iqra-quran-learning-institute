@@ -25,8 +25,8 @@ export async function PATCH(req: Request) {
     return NextResponse.json({ error: "Invalid admission decision payload." }, { status: 400 });
   }
 
-  const db = getDb();
-  const app = db.prepare("SELECT * FROM admissions WHERE id = ?").get(parsed.data.id) as
+  const db = await getDb();
+  const app = await db.prepare("SELECT * FROM admissions WHERE id = ?").get(parsed.data.id) as
     | Record<string, unknown>
     | undefined;
 
@@ -47,7 +47,7 @@ export async function PATCH(req: Request) {
         { status: 400 }
       );
     }
-    const existing = db.prepare("SELECT id, email FROM users WHERE LOWER(email) = ?").get(targetEmail) as
+    const existing = await db.prepare("SELECT id, email FROM users WHERE LOWER(email) = ?").get(targetEmail) as
       | { id: number; email: string }
       | undefined;
 
@@ -65,7 +65,7 @@ export async function PATCH(req: Request) {
         parsed.data.studentUsername?.trim().toLowerCase() ||
         `std.${String(app.application_no).toLowerCase().replace(/[^a-z0-9]/g, "")}`;
 
-      const res = db
+      const res = await db
         .prepare(
           `INSERT INTO users (
             email, username, password_hash, full_name, role, phone, gender, country, preferred_lang,
@@ -93,7 +93,7 @@ export async function PATCH(req: Request) {
           ? "Account created as ACTIVE with a unique random password (advise student to reset password upon login)."
           : "Account created as PENDING_APPROVAL awaiting Super Admin activation.";
 
-      db.prepare(
+      await db.prepare(
         "INSERT INTO approval_history (user_id, actor_id, actor_email, action, reason) VALUES (?, ?, ?, ?, ?)"
       ).run(
         studentId,
@@ -104,20 +104,20 @@ export async function PATCH(req: Request) {
       );
     }
 
-    db.prepare("UPDATE admissions SET linked_user_id = ? WHERE id = ?").run(studentId, Number(app.id));
+    await db.prepare("UPDATE admissions SET linked_user_id = ? WHERE id = ?").run(studentId, Number(app.id));
 
     if (app.course_id) {
-      const cls = db
+      const cls = await db
         .prepare("SELECT id FROM classes WHERE course_id = ? AND status = 'active' LIMIT 1")
         .get(Number(app.course_id)) as { id: number } | undefined;
       if (cls) {
-        db.prepare(
+        await db.prepare(
           "INSERT OR IGNORE INTO enrollments (student_id, class_id, course_id, enrolled_at, status) VALUES (?, ?, ?, date('now'), 'active')"
         ).run(studentId, cls.id, Number(app.course_id));
       }
     }
 
-    logAudit(
+    await logAudit(
       auth.user,
       "ADMISSION_ACCOUNT_LINKED",
       "admission",
@@ -136,13 +136,13 @@ export async function PATCH(req: Request) {
   }
 
   // Admission decision ONLY (separate from user account approval!)
-  db.prepare(
+  await db.prepare(
     `UPDATE admissions
      SET status = ?, decision_notes = ?, reviewed_by = ?, reviewed_at = datetime('now')
      WHERE id = ?`
   ).run(parsed.data.status, parsed.data.notes?.trim() || null, auth.user.id, Number(app.id));
 
-  db.prepare(
+  await db.prepare(
     "INSERT INTO admission_history (admission_id, actor_id, actor_email, status, notes) VALUES (?, ?, ?, ?, ?)"
   ).run(Number(app.id), auth.user.id, auth.user.email, parsed.data.status, parsed.data.notes?.trim() || null);
 
@@ -165,7 +165,7 @@ export async function PATCH(req: Request) {
     });
   }
 
-  logAudit(
+  await logAudit(
     auth.user,
     `ADMISSION_${parsed.data.status}`,
     "admission",

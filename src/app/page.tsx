@@ -7,21 +7,21 @@ import type { Course } from "@/types";
 export const dynamic = "force-dynamic";
 
 export default async function HomePage() {
-  const db = getDb();
+  const db = await getDb();
   const user = await getSessionUser();
-  const settings = getInstitutionSettings();
+  const settings = await getInstitutionSettings();
 
-  const courses = db
-    .prepare("SELECT * FROM courses WHERE is_active = 1 AND status = 'published' ORDER BY is_featured DESC, id ASC")
-    .all()
-    .map((r) => ({ ...r })) as unknown as Course[];
+  const courses = (
+    await db.prepare("SELECT * FROM courses WHERE is_active = 1 AND status = 'published' ORDER BY is_featured DESC, id ASC").all()
+  ).map((r) => ({ ...r })) as unknown as Course[];
 
-  const teachers = db
-    .prepare(
-      "SELECT id, full_name, bio, specialization, country, avatar_initials FROM users WHERE role = 'teacher' AND is_active = 1 ORDER BY id ASC"
-    )
-    .all()
-    .map((r) => ({ ...r })) as Array<{
+  const teachers = (
+    await db
+      .prepare(
+        "SELECT id, full_name, bio, specialization, country, avatar_initials FROM users WHERE role = 'teacher' AND is_active = 1 ORDER BY id ASC"
+      )
+      .all()
+  ).map((r) => ({ ...r })) as Array<{
     id: number;
     full_name: string;
     bio: string | null;
@@ -30,12 +30,13 @@ export default async function HomePage() {
     avatar_initials: string;
   }>;
 
-  const announcements = db
-    .prepare(
-      "SELECT id, title_en, title_ur, title_ar, body_en, body_ur, body_ar, is_pinned, created_at FROM announcements WHERE audience IN ('all', 'public') ORDER BY is_pinned DESC, created_at DESC LIMIT 4"
-    )
-    .all()
-    .map((r) => ({ ...r })) as Array<{
+  const announcements = (
+    await db
+      .prepare(
+        "SELECT id, title_en, title_ur, title_ar, body_en, body_ur, body_ar, is_pinned, created_at FROM announcements WHERE audience IN ('all', 'public') ORDER BY is_pinned DESC, created_at DESC LIMIT 4"
+      )
+      .all()
+  ).map((r) => ({ ...r })) as Array<{
     id: number;
     title_en: string;
     title_ur: string;
@@ -48,7 +49,7 @@ export default async function HomePage() {
   }>;
 
   const studentCount = (
-    db.prepare("SELECT COUNT(*) as c FROM users WHERE role = 'student' AND is_active = 1").get() as { c: number }
+    await db.prepare("SELECT COUNT(*) as c FROM users WHERE role = 'student' AND is_active = 1").get() as { c: number }
   ).c;
   const teacherCount = teachers.length;
   const courseCount = courses.length;
