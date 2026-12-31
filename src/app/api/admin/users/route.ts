@@ -109,16 +109,29 @@ export async function PATCH(req: Request) {
       return NextResponse.json({ error: "You cannot deactivate your own account." }, { status: 400 });
     }
     const target = db
-      .prepare("SELECT role, email FROM users WHERE id = ?")
-      .get(parsed.data.userId) as { role: string; email: string } | undefined;
+      .prepare("SELECT role, email, account_status FROM users WHERE id = ?")
+      .get(parsed.data.userId) as { role: string; email: string; account_status?: string } | undefined;
     if (!target) {
       return NextResponse.json({ error: "User not found." }, { status: 404 });
     }
     if (target.role === "super_admin" && auth.user.role !== "super_admin") {
       return NextResponse.json({ error: "Forbidden." }, { status: 403 });
     }
-    db.prepare("UPDATE users SET is_active = ?, updated_at = datetime('now') WHERE id = ?").run(
+    // Only Super Admin may approve PENDING_APPROVAL or REJECTED accounts
+    if (
+      parsed.data.isActive &&
+      (target.account_status === "PENDING_APPROVAL" || target.account_status === "REJECTED") &&
+      auth.user.role !== "super_admin"
+    ) {
+      return NextResponse.json(
+        { error: "Only Super Admin can approve pending or rejected registrations." },
+        { status: 403 }
+      );
+    }
+    const nextStatus = parsed.data.isActive ? "ACTIVE" : "SUSPENDED";
+    db.prepare("UPDATE users SET is_active = ?, account_status = ?, updated_at = datetime('now') WHERE id = ?").run(
       parsed.data.isActive ? 1 : 0,
+      nextStatus,
       parsed.data.userId
     );
     logAudit(

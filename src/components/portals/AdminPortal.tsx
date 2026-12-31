@@ -184,6 +184,11 @@ export function AdminPortal({
       return;
     }
     if (status === "CREATE_ACCOUNT") {
+      if (out.temporaryPassword) {
+        window.alert(
+          `Student account created!\n\nEmail: ${out.email}\nTemporary Password (shown once): ${out.temporaryPassword}\nStatus: ${out.accountStatus}\n\nShare this securely with the student and advise them to change it.`
+        );
+      }
       toast(out.note || `Student account linked (${out.email}).`, "success");
     } else {
       toast(`Admission status updated to ${status.replace("_", " ")}.`, "success");

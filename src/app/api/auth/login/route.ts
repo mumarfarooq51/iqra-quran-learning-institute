@@ -34,28 +34,56 @@ export async function POST(req: Request) {
     }
 
     const db = getDb();
-    const identifier = parsed.data.email.trim();
+    const identifier = parsed.data.email.trim().toLowerCase();
+    const storageMode = process.env.VERCEL ? "vercel_tmp_ephemeral" : "local_sqlite";
     const user = db
       .prepare(
-        "SELECT * FROM users WHERE LOWER(email) = LOWER(?) OR (username IS NOT NULL AND LOWER(username) = LOWER(?))"
+        "SELECT * FROM users WHERE LOWER(email) = ? OR (username IS NOT NULL AND LOWER(username) = ?)"
       )
       .get(identifier, identifier) as ExtendedDbUser | undefined;
 
-    if (!user || !verifyPassword(parsed.data.password, user.password_hash)) {
+    if (!user) {
+      const totalUsers = (db.prepare("SELECT COUNT(*) as c FROM users").get() as { c: number }).c;
+      console.warn("[auth/login] FAILED", {
+        reason: "user_not_found",
+        identifier,
+        storageMode,
+        totalUsers,
+      });
+      return NextResponse.json(
+        {
+          error:
+            process.env.VERCEL && totalUsers <= 12
+              ? "Invalid login credentials. (Note: Vercel /tmp SQLite is ephemeral — newly created accounts reset across serverless instances.)"
+              : "Invalid login credentials.",
+        },
+        { status: 401 }
+      );
+    }
+
+    if (!verifyPassword(parsed.data.password, user.password_hash)) {
+      console.warn("[auth/login] FAILED", {
+        reason: "password_mismatch",
+        identifier,
+        role: user.role,
+        storageMode,
+      });
       return NextResponse.json(
         { error: "Invalid login credentials." },
         { status: 401 }
       );
     }
 
-    const status = user.account_status || (user.is_active ? "ACTIVE" : "SUSPENDED");
+    const status = String(user.account_status || (user.is_active ? "ACTIVE" : "SUSPENDED")).toUpperCase();
     if (status === "PENDING_APPROVAL") {
+      console.warn("[auth/login] BLOCKED", { reason: "not_approved", identifier, role: user.role });
       return NextResponse.json(
         { error: "Your account registration is pending Super Admin approval. You cannot log in until approved." },
         { status: 403 }
       );
     }
     if (status === "REJECTED") {
+      console.warn("[auth/login] BLOCKED", { reason: "rejected", identifier, role: user.role });
       return NextResponse.json(
         {
           error: user.rejection_reason
@@ -66,6 +94,7 @@ export async function POST(req: Request) {
       );
     }
     if (status === "SUSPENDED" || !user.is_active) {
+      console.warn("[auth/login] BLOCKED", { reason: "suspended", identifier, role: user.role });
       return NextResponse.json(
         { error: "Your account has been suspended. Please contact the Super Admin." },
         { status: 403 }

@@ -53,12 +53,14 @@ export async function PATCH(req: Request) {
 
     let studentId: number;
     let generatedPasswordNote: string | null = null;
+    let temporaryPassword: string | null = null;
 
     if (existing) {
       studentId = existing.id;
     } else {
       // Unique random initial password (never shared across users!)
       const randomPass = crypto.randomBytes(9).toString("base64url");
+      temporaryPassword = randomPass;
       const username =
         parsed.data.studentUsername?.trim().toLowerCase() ||
         `std.${String(app.application_no).toLowerCase().replace(/[^a-z0-9]/g, "")}`;
@@ -127,6 +129,7 @@ export async function PATCH(req: Request) {
       ok: true,
       studentId,
       email: targetEmail,
+      temporaryPassword, // Shown once to authenticated admin only; never logged or stored in plain text
       accountStatus: auth.user.role === "super_admin" ? "ACTIVE" : "PENDING_APPROVAL",
       note: generatedPasswordNote,
     });
