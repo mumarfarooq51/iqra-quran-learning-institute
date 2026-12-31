@@ -58,9 +58,20 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "File exceeds maximum allowed size of 15 MB." }, { status: 400 });
     }
 
-    const uploadDir = path.join(process.cwd(), "public", "uploads", "courses");
-    if (!fs.existsSync(uploadDir)) {
-      fs.mkdirSync(uploadDir, { recursive: true });
+    const isVercel = Boolean(process.env.VERCEL);
+    const uploadDir = isVercel
+      ? path.join("/tmp/data", "uploads", "courses")
+      : path.join(process.cwd(), "public", "uploads", "courses");
+    try {
+      if (!fs.existsSync(uploadDir)) {
+        fs.mkdirSync(uploadDir, { recursive: true });
+      }
+    } catch (err) {
+      console.error("Upload directory creation failed:", err);
+      return NextResponse.json(
+        { error: "Storage directory is not writable on this deployment. Configure external object storage (e.g. Vercel Blob / S3) for persistent uploads." },
+        { status: 500 }
+      );
     }
 
     const ext = EXT_MAP[file.type] || ".bin";
@@ -71,7 +82,7 @@ export async function POST(req: Request) {
 
     return NextResponse.json({
       ok: true,
-      url: `/uploads/courses/${filename}`,
+      url: isVercel ? `/api/uploads/courses/${filename}` : `/uploads/courses/${filename}`,
       filename,
       size: file.size,
       type: file.type,

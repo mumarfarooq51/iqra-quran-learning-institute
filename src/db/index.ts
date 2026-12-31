@@ -10,6 +10,22 @@ const globalForDb = globalThis as unknown as {
   __iqraMigrated?: boolean;
 };
 
+export function getDataDir(): string {
+  return process.env.VERCEL ? "/tmp/data" : path.join(process.cwd(), "data");
+}
+
+function ensureDir(dir: string): boolean {
+  try {
+    if (!fs.existsSync(dir)) {
+      fs.mkdirSync(dir, { recursive: true });
+    }
+    return true;
+  } catch (err) {
+    console.warn(`[db] Unable to create directory "${dir}":`, err);
+    return false;
+  }
+}
+
 export function getDb(): DatabaseSync {
   if (globalForDb.__iqraDb) {
     if (!globalForDb.__iqraMigrated) {
@@ -19,14 +35,40 @@ export function getDb(): DatabaseSync {
     return globalForDb.__iqraDb;
   }
 
-  const dbPath =
-    process.env.DATABASE_PATH || path.join(process.cwd(), "data", "iqra-lms.db");
-  const dir = path.dirname(dbPath);
-  if (!fs.existsSync(dir)) {
-    fs.mkdirSync(dir, { recursive: true });
+  const isVercel = Boolean(process.env.VERCEL);
+  const dataDir = getDataDir();
+  let dbPath =
+    process.env.DATABASE_PATH || path.join(dataDir, "iqra-lms.db");
+
+  // If on Vercel and a read-only bundled DB exists in /var/task/data, copy it once to writable /tmp/data
+  if (isVercel && !process.env.DATABASE_PATH) {
+    const bundledDb = path.join(process.cwd(), "data", "iqra-lms.db");
+    if (ensureDir(dataDir) && !fs.existsSync(dbPath) && fs.existsSync(bundledDb)) {
+      try {
+        fs.copyFileSync(bundledDb, dbPath);
+      } catch (err) {
+        console.warn("[db] Could not copy bundled database to /tmp/data:", err);
+      }
+    }
   }
 
-  const db = new DatabaseSync(dbPath);
+  let db: DatabaseSync;
+  const dir = path.dirname(dbPath);
+  if (ensureDir(dir)) {
+    try {
+      db = new DatabaseSync(dbPath);
+    } catch (err) {
+      console.warn(`[db] Failed opening SQLite at "${dbPath}", falling back to /tmp/data:`, err);
+      const fallbackDir = "/tmp/data";
+      dbPath = path.join(fallbackDir, "iqra-lms.db");
+      db = ensureDir(fallbackDir) ? new DatabaseSync(dbPath) : new DatabaseSync(":memory:");
+    }
+  } else {
+    const fallbackDir = "/tmp/data";
+    dbPath = path.join(fallbackDir, "iqra-lms.db");
+    db = ensureDir(fallbackDir) ? new DatabaseSync(dbPath) : new DatabaseSync(":memory:");
+  }
+
   db.exec(SCHEMA_SQL);
   seedDatabase(db);
   runMigrations(db);

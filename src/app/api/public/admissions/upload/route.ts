@@ -36,8 +36,19 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "File exceeds maximum 5 MB limit." }, { status: 400 });
     }
 
-    const dir = path.join(process.cwd(), "public", "uploads", "admissions");
-    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+    const isVercel = Boolean(process.env.VERCEL);
+    const dir = isVercel
+      ? path.join("/tmp/data", "uploads", "admissions")
+      : path.join(process.cwd(), "public", "uploads", "admissions");
+    try {
+      if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+    } catch (err) {
+      console.error("Admission upload directory creation failed:", err);
+      return NextResponse.json(
+        { error: "Storage directory is not writable on this deployment." },
+        { status: 500 }
+      );
+    }
 
     const filename = `adm-${crypto.randomBytes(10).toString("hex")}${EXT_MAP[file.type] || ".bin"}`;
     const buf = Buffer.from(await file.arrayBuffer());
@@ -45,7 +56,7 @@ export async function POST(req: Request) {
 
     return NextResponse.json({
       ok: true,
-      url: `/uploads/admissions/${filename}`,
+      url: isVercel ? `/api/uploads/admissions/${filename}` : `/uploads/admissions/${filename}`,
     });
   } catch (err) {
     console.error("Admission upload error:", err);
