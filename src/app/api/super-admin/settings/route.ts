@@ -38,7 +38,15 @@ export async function GET() {
     }))
   );
 
-  return NextResponse.json({ settings, auditLogs, tableCounts });
+  return NextResponse.json({
+    settings,
+    auditLogs,
+    tableCounts,
+    databaseStatus: {
+      mode: db.storageDescription,
+      isPersistentRemote: db.isPersistentRemote,
+    },
+  });
 }
 
 const settingsSchema = z.record(z.string(), z.string().max(500));

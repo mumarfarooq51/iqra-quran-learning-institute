@@ -35,7 +35,7 @@ export async function POST(req: Request) {
 
     const db = await getDb();
     const identifier = parsed.data.email.trim().toLowerCase();
-    const storageMode = process.env.VERCEL ? "vercel_tmp_ephemeral" : "local_sqlite";
+    const storageMode = db.storageDescription;
     const user = await db
       .prepare(
         "SELECT * FROM users WHERE LOWER(email) = ? OR (username IS NOT NULL AND LOWER(username) = ?)"
@@ -51,12 +51,7 @@ export async function POST(req: Request) {
         totalUsers,
       });
       return NextResponse.json(
-        {
-          error:
-            process.env.VERCEL && totalUsers <= 12
-              ? "Invalid login credentials. (Note: Vercel /tmp SQLite is ephemeral — newly created accounts reset across serverless instances.)"
-              : "Invalid login credentials.",
-        },
+        { error: "Invalid email/username or password." },
         { status: 401 }
       );
     }
