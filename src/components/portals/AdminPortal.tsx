@@ -432,35 +432,6 @@ export function AdminPortal({
         <div className="py-16 text-center text-sm text-[#53665e]">{t("loading")}</div>
       ) : (
         <div className="space-y-6">
-          {tab !== "backup" &&
-            databaseStatus &&
-            !databaseStatus.isPersistentRemote &&
-            databaseStatus.mode === "vercel_tmp_ephemeral" && (
-              <div className="rounded-2xl border border-amber-300 bg-amber-50 p-4 sm:p-5 text-amber-950 shadow-sm">
-                <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
-                  <div className="space-y-1">
-                    <p className="text-sm font-bold flex items-center gap-2">
-                      <Database className="h-4 w-4 text-amber-700 shrink-0" />
-                      Database Persistence Warning — Ephemeral Vercel /tmp Mode Active
-                    </p>
-                    <p className="text-xs leading-relaxed text-amber-900">
-                      Submitted admission applications will NOT persist across Vercel serverless instances until a remote database is connected.
-                      Add <code className="px-1.5 py-0.5 rounded bg-amber-100 font-mono text-[11px]">TURSO_DATABASE_URL</code>,{" "}
-                      <code className="px-1.5 py-0.5 rounded bg-amber-100 font-mono text-[11px]">TURSO_AUTH_TOKEN</code>, and{" "}
-                      <code className="px-1.5 py-0.5 rounded bg-amber-100 font-mono text-[11px]">AUTH_SECRET</code> in Vercel Project Settings → Environment Variables, then click <strong>Redeploy</strong>.
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setTab("backup")}
-                    className="btn-outline !py-1.5 !px-3 !text-xs shrink-0 !border-amber-400 !text-amber-950 hover:!bg-amber-100"
-                  >
-                    View DB Health
-                  </button>
-                </div>
-              </div>
-            )}
-
           {tab === "overview" && (
             <>
               <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
