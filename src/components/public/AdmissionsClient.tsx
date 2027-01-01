@@ -7,7 +7,7 @@ import { PublicHeader } from "@/components/layout/PublicHeader";
 import { PublicFooter } from "@/components/layout/PublicFooter";
 import { useLanguage } from "@/lib/i18n/context";
 import { useToast } from "@/components/ui/Toast";
-import { pickLang } from "@/lib/utils";
+import { formatCurrency, pickLang } from "@/lib/utils";
 import type { Course, InstitutionSettings, SessionUser } from "@/types";
 
 export function AdmissionsClient({
@@ -37,6 +37,7 @@ export function AdmissionsClient({
     email: "",
     address: "",
     previousEducation: "",
+    courseId: prefilledCourse ? String(prefilledCourse.id) : "",
     courseName: prefilledCourse
       ? pickLang(lang, {
           en: prefilledCourse.title_en,
@@ -198,14 +199,64 @@ export function AdmissionsClient({
                 </div>
 
                 <div className="grid sm:grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-xs font-semibold text-[#42554d] mb-1">
+                  <div className="space-y-2">
+                    <label className="block text-xs font-semibold text-[#42554d]">
                       {lang === "ur"
-                        ? "مطلوبہ کورس *"
+                        ? "مطلوبہ کورس (منتخب کریں یا خود لکھیں) *"
                         : lang === "ar"
-                          ? "الدورة المطلوبة *"
-                          : "Desired Course *"}
+                          ? "الدورة المطلوبة (اختر أو اكتب) *"
+                          : "Desired Course (Select or Type) *"}
                     </label>
+                    {courses.length > 0 && (
+                      <select
+                        className="input-field"
+                        value={form.courseId || (form.courseName ? "__custom__" : "")}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          if (val === "__custom__") {
+                            setForm((f) => ({ ...f, courseId: "" }));
+                            return;
+                          }
+                          if (!val) {
+                            setForm((f) => ({ ...f, courseId: "", courseName: "" }));
+                            return;
+                          }
+                          const c = courses.find((x) => String(x.id) === val);
+                          if (c) {
+                            setForm((f) => ({
+                              ...f,
+                              courseId: String(c.id),
+                              courseName: pickLang(lang, {
+                                en: c.title_en,
+                                ur: c.title_ur,
+                                ar: c.title_ar,
+                              }),
+                              department: c.department || f.department,
+                            }));
+                          }
+                        }}
+                      >
+                        <option value="">
+                          {lang === "ur"
+                            ? "-- کورس منتخب کریں --"
+                            : lang === "ar"
+                              ? "-- اختر دورة --"
+                              : "-- Select a course --"}
+                        </option>
+                        {courses.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {pickLang(lang, { en: c.title_en, ur: c.title_ur, ar: c.title_ar })} ({c.is_free ? "Free" : `${formatCurrency(c.monthly_fee, settings.currency_symbol)}/mo`})
+                          </option>
+                        ))}
+                        <option value="__custom__">
+                          {lang === "ur"
+                            ? "دیگر (خود نام لکھیں)"
+                            : lang === "ar"
+                              ? "أخرى (اكتب اسم الدورة)"
+                              : "Other (Type custom course)"}
+                        </option>
+                      </select>
+                    )}
                     <input
                       type="text"
                       required
@@ -213,13 +264,27 @@ export function AdmissionsClient({
                       className="input-field"
                       placeholder={
                         lang === "ur"
-                          ? "کورس کا نام لکھیں (مثال: حفظ القرآن، تجوید، نورانی قاعدہ)"
+                          ? "یا کورس کا نام خود لکھیں (مثال: حفظ القرآن، تجوید، نورانی قاعدہ)"
                           : lang === "ar"
-                            ? "اكتب اسم الدورة المطلوبة"
-                            : "Type course name (e.g. Noorani Qaida, Nazra, Hifz, Tajweed)"
+                            ? "أو اكتب اسم الدورة المطلوبة"
+                            : "Or type course name (e.g. Noorani Qaida, Nazra, Hifz, Tajweed)"
                       }
                       value={form.courseName}
-                      onChange={(e) => setForm({ ...form, courseName: e.target.value })}
+                      onChange={(e) => {
+                        const typed = e.target.value;
+                        const matched = courses.find(
+                          (c) =>
+                            c.title_en.toLowerCase() === typed.trim().toLowerCase() ||
+                            c.title_ur === typed.trim() ||
+                            c.title_ar === typed.trim()
+                        );
+                        setForm((f) => ({
+                          ...f,
+                          courseName: typed,
+                          courseId: matched ? String(matched.id) : "",
+                          department: matched?.department || f.department,
+                        }));
+                      }}
                     />
                   </div>
                   <div>
