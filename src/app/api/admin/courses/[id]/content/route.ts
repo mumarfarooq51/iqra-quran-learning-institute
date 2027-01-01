@@ -58,10 +58,10 @@ const sectionSchema = z.object({
 const lessonSchema = z.object({
   entity: z.literal("lesson"),
   sectionId: z.coerce.number().int().positive(),
-  title: z.string().min(2).max(180),
+  title: z.string().trim().min(2, "Lesson title must be at least 2 characters.").max(180),
   lessonType: z.enum(["lesson", "video", "audio", "pdf", "document", "assignment", "quiz", "exam"]).default("lesson"),
   contentText: z.string().max(4000).optional().nullable(),
-  resourceUrl: z.string().max(500).optional().nullable(),
+  resourceUrl: z.string().max(5_000_000, "Resource URL or file is too large.").optional().nullable(),
   durationMinutes: z.coerce.number().int().min(1).max(600).optional().nullable(),
   isPreview: z.boolean().optional().default(false),
 });
@@ -83,7 +83,12 @@ export async function POST(
 
   if (body?.entity === "section") {
     const parsed = sectionSchema.safeParse(body);
-    if (!parsed.success) return NextResponse.json({ error: "Invalid section details." }, { status: 400 });
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: parsed.error.issues[0]?.message || "Invalid section details." },
+        { status: 400 }
+      );
+    }
     const maxSort = (
       await db.prepare("SELECT COALESCE(MAX(sort_order), 0) as m FROM course_sections WHERE course_id = ?").get(courseId) as { m: number }
     ).m;
@@ -98,7 +103,12 @@ export async function POST(
 
   if (body?.entity === "lesson") {
     const parsed = lessonSchema.safeParse(body);
-    if (!parsed.success) return NextResponse.json({ error: "Invalid lesson details." }, { status: 400 });
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: parsed.error.issues[0]?.message || "Invalid lesson details." },
+        { status: 400 }
+      );
+    }
     const maxSort = (
       await db.prepare("SELECT COALESCE(MAX(sort_order), 0) as m FROM course_lessons WHERE section_id = ?").get(parsed.data.sectionId) as { m: number }
     ).m;

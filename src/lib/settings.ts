@@ -20,14 +20,14 @@ export async function getInstitutionSettings(): Promise<InstitutionSettings> {
     tagline_ar:
       map.tagline_ar || "تعليم قرآني وإسلامي أصيل حول العالم",
     contact_email: map.contact_email || "admissions@iqraquran.edu",
-    contact_phone: map.contact_phone || "+92 300 482 1950",
-    whatsapp: map.whatsapp || "+923004821950",
+    contact_phone: map.contact_phone || "03351341346",
+    whatsapp: map.whatsapp || "+923351341346",
     address_en:
-      map.address_en || "Global Online Campus & Lahore Academic Center",
+      map.address_en || "Thana Road, Jatoi, District Muzaffargarh",
     address_ur:
-      map.address_ur || "گلوبل آن لائن کیمپس اور لاہور اکیڈمک سینٹر",
+      map.address_ur || "تھانہ روڈ، جتوئی، ضلع مظفرگڑھ",
     address_ar:
-      map.address_ar || "الحرم الإلكتروني العالمي ومركز لاهور الأكاديمي",
+      map.address_ar || "طريق تهانه، جتوي، مديرية مظفرغره",
     academic_term: map.academic_term || "Spring–Summer 2026–2027",
     currency: map.currency || "PKR",
     currency_symbol: map.currency_symbol || "Rs",

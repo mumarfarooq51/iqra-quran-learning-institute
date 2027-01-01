@@ -5,37 +5,57 @@ import { getDb, toPlain } from "@/db";
 import { requireApiAuth } from "@/lib/auth";
 import { logAudit } from "@/lib/audit";
 
+const MAX_MEDIA_URL_LEN = 5_000_000; // supports Vercel base64 data URLs up to ~3 MB files
+
+const optionalText = (max: number) =>
+  z.preprocess(
+    (v) => (typeof v === "string" ? v.trim() || undefined : v === null ? undefined : v),
+    z.string().max(max).optional()
+  );
+
 const fullCourseSchema = z.object({
   type: z.literal("course").optional().default("course"),
-  code: z.string().min(2).max(24).optional(),
-  titleEn: z.string().min(2).max(160),
+  code: z.preprocess(
+    (v) => (typeof v === "string" ? v.trim() || undefined : v === null ? undefined : v),
+    z.string().min(2, "Course code must be at least 2 characters (or leave blank for auto).").max(24).optional()
+  ),
+  titleEn: z.string().trim().min(2, "Course title (English) must be at least 2 characters.").max(160),
   titleUr: z.string().max(160).optional().nullable(),
   titleAr: z.string().max(160).optional().nullable(),
-  slug: z.string().max(160).optional().nullable(),
-  thumbnailUrl: z.string().max(500).optional().nullable(),
-  descriptionEn: z.string().min(5).max(3000),
+  slug: optionalText(160).nullable(),
+  thumbnailUrl: z.string().max(MAX_MEDIA_URL_LEN, "Thumbnail URL or image is too large.").optional().nullable(),
+  descriptionEn: z.string().trim().min(5, "Description (English) must be at least 5 characters.").max(3000),
   descriptionUr: z.string().max(3000).optional().nullable(),
   descriptionAr: z.string().max(3000).optional().nullable(),
-  department: z.string().min(2).max(100).optional().default("Quran Studies"),
+  department: z.preprocess(
+    (v) => (typeof v === "string" ? v.trim() || "Quran Studies" : "Quran Studies"),
+    z.string().min(2).max(100)
+  ),
   category: z
     .enum(["qaida", "nazra", "hifz", "tajweed", "arabic", "islamic_studies", "tafseer"])
     .default("nazra"),
   level: z
     .enum(["beginner", "intermediate", "advanced", "all_levels"])
     .default("beginner"),
-  assignedTeacherId: z.coerce.number().int().positive().optional().nullable(),
+  assignedTeacherId: z.preprocess(
+    (v) => (v === "" || v === null || v === undefined ? null : v),
+    z.coerce.number().int().positive().nullable().optional()
+  ),
   durationMonths: z.coerce.number().int().min(1).max(60).optional().default(6),
   durationLabel: z.string().max(80).optional().nullable(),
   sessionsPerWeek: z.coerce.number().int().min(1).max(7).optional().default(5),
   startDate: z.string().max(30).optional().nullable(),
   endDate: z.string().max(30).optional().nullable(),
-  monthlyFee: z.coerce.number().min(0).max(50000).optional().default(0),
+  monthlyFee: z.coerce.number().min(0).max(1_000_000).optional().default(0),
   isFree: z.boolean().optional().default(false),
   maxStudents: z.coerce.number().int().min(1).max(5000).optional().default(50),
   requirements: z.string().max(2000).optional().nullable(),
   learningOutcomes: z.string().max(2000).optional().nullable(),
-  courseLanguage: z.string().max(100).optional().default("English / Urdu / Arabic"),
-  status: z.enum(["draft", "published", "archived"]).optional().default("draft"),
+  courseLanguage: z.preprocess(
+    (v) => (typeof v === "string" ? v.trim() || "English / Urdu / Arabic" : "English / Urdu / Arabic"),
+    z.string().max(100)
+  ),
+  status: z.enum(["draft", "published", "archived"]).optional().default("published"),
 });
 
 const classSchema = z.object({
@@ -193,7 +213,12 @@ export async function POST(req: Request) {
   const auth = await requireApiAuth(["super_admin"]);
   if ("error" in auth) return auth.error;
 
-  const body = await req.json();
+  let body: Record<string, unknown>;
+  try {
+    body = await req.json();
+  } catch {
+    return NextResponse.json({ error: "Invalid request payload." }, { status: 400 });
+  }
   const db = await getDb();
 
   if (body?.type === "class") {
@@ -229,8 +254,13 @@ export async function POST(req: Request) {
 
   const parsed = fullCourseSchema.safeParse(body);
   if (!parsed.success) {
+    const firstIssue = parsed.error.issues[0];
+    const fieldLabel = firstIssue?.path?.join(".") || "";
+    const message = firstIssue
+      ? `${firstIssue.message}${fieldLabel ? ` (${fieldLabel})` : ""}`
+      : "Please check all required course fields.";
     return NextResponse.json(
-      { error: "Please check all required course fields.", details: parsed.error.flatten() },
+      { error: message, details: parsed.error.flatten() },
       { status: 400 }
     );
   }
@@ -238,74 +268,86 @@ export async function POST(req: Request) {
   const d = parsed.data;
   const baseSlug = slugify(d.slug || d.titleEn) || `course-${Date.now()}`;
   let finalSlug = baseSlug;
-  let counter = 1;
+  let slugCounter = 1;
   while (await db.prepare("SELECT id FROM courses WHERE slug = ?").get(finalSlug)) {
-    counter += 1;
-    finalSlug = `${baseSlug}-${counter}`;
+    slugCounter += 1;
+    finalSlug = `${baseSlug}-${slugCounter}`;
   }
 
-  const count = (await db.prepare("SELECT COUNT(*) as c FROM courses").get() as { c: number }).c;
-  const code = (d.code?.trim().toUpperCase() || `IQR-${600 + count + 1}`).replace(/[^A-Z0-9-]/g, "");
-  let finalCode = code;
-  if (await db.prepare("SELECT id FROM courses WHERE code = ?").get(finalCode)) {
-    finalCode = `${code}-${count + 1}`;
+  const maxRow = (await db.prepare("SELECT COALESCE(MAX(id), 0) as maxId FROM courses").get()) as { maxId: number };
+  const autoCode = `IQR-${600 + (maxRow?.maxId || 0) + 1}`;
+  const cleanedCode = d.code ? d.code.trim().toUpperCase().replace(/[^A-Z0-9-]/g, "") : "";
+  const baseCode = cleanedCode.length >= 2 ? cleanedCode : autoCode;
+  let finalCode = baseCode;
+  let codeCounter = 1;
+  while (await db.prepare("SELECT id FROM courses WHERE code = ?").get(finalCode)) {
+    codeCounter += 1;
+    finalCode = `${baseCode}-${codeCounter}`;
   }
 
   const fee = d.isFree ? 0 : d.monthlyFee;
   const isActive = d.status === "archived" ? 0 : 1;
 
-  const res = await db
-    .prepare(
-      `INSERT INTO courses (
-        code, slug, title_en, title_ur, title_ar,
-        description_en, description_ur, description_ar,
-        thumbnail_url, department, category, level,
-        assigned_teacher_id, duration_months, duration_label, sessions_per_week,
-        start_date, end_date, monthly_fee, is_free, max_students,
-        requirements, learning_outcomes, course_language, status,
-        syllabus_json, is_featured, is_active, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '[]', 1, ?, datetime('now'))`
-    )
-    .run(
-      finalCode,
-      finalSlug,
-      d.titleEn.trim(),
-      d.titleUr?.trim() || d.titleEn.trim(),
-      d.titleAr?.trim() || d.titleEn.trim(),
-      d.descriptionEn.trim(),
-      d.descriptionUr?.trim() || d.descriptionEn.trim(),
-      d.descriptionAr?.trim() || d.descriptionEn.trim(),
-      d.thumbnailUrl?.trim() || null,
-      d.department.trim(),
-      d.category,
-      d.level,
-      d.assignedTeacherId || null,
-      d.durationMonths,
-      d.durationLabel?.trim() || `${d.durationMonths} Months`,
-      d.sessionsPerWeek,
-      d.startDate?.trim() || null,
-      d.endDate?.trim() || null,
-      fee,
-      d.isFree ? 1 : 0,
-      d.maxStudents,
-      d.requirements?.trim() || "",
-      d.learningOutcomes?.trim() || "",
-      d.courseLanguage.trim(),
-      d.status,
-      isActive
+  try {
+    const res = await db
+      .prepare(
+        `INSERT INTO courses (
+          code, slug, title_en, title_ur, title_ar,
+          description_en, description_ur, description_ar,
+          thumbnail_url, department, category, level,
+          assigned_teacher_id, duration_months, duration_label, sessions_per_week,
+          start_date, end_date, monthly_fee, is_free, max_students,
+          requirements, learning_outcomes, course_language, status,
+          syllabus_json, is_featured, is_active, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '[]', 1, ?, datetime('now'))`
+      )
+      .run(
+        finalCode,
+        finalSlug,
+        d.titleEn.trim(),
+        d.titleUr?.trim() || d.titleEn.trim(),
+        d.titleAr?.trim() || d.titleEn.trim(),
+        d.descriptionEn.trim(),
+        d.descriptionUr?.trim() || d.descriptionEn.trim(),
+        d.descriptionAr?.trim() || d.descriptionEn.trim(),
+        d.thumbnailUrl?.trim() || null,
+        d.department.trim(),
+        d.category,
+        d.level,
+        d.assignedTeacherId || null,
+        d.durationMonths,
+        d.durationLabel?.trim() || `${d.durationMonths} Months`,
+        d.sessionsPerWeek,
+        d.startDate?.trim() || null,
+        d.endDate?.trim() || null,
+        fee,
+        d.isFree ? 1 : 0,
+        d.maxStudents,
+        d.requirements?.trim() || "",
+        d.learningOutcomes?.trim() || "",
+        d.courseLanguage.trim(),
+        d.status,
+        isActive
+      );
+
+    const newId = Number(res.lastInsertRowid);
+    await logAudit(
+      auth.user,
+      "COURSE_CREATED",
+      "course",
+      newId,
+      `Created course "${d.titleEn}" (${d.status}).`
     );
 
-  const newId = Number(res.lastInsertRowid);
-  await logAudit(
-    auth.user,
-    "COURSE_CREATED",
-    "course",
-    newId,
-    `Created course "${d.titleEn}" (${d.status}).`
-  );
-
-  revalidatePath("/");
-  revalidatePath("/courses");
-  revalidatePath("/admissions");
-  return NextResponse.json({ ok: true, id: newId, slug: finalSlug, code: finalCode }, { status: 201 });
+    revalidatePath("/");
+    revalidatePath("/courses");
+    revalidatePath("/admissions");
+    return NextResponse.json({ ok: true, id: newId, slug: finalSlug, code: finalCode }, { status: 201 });
+  } catch (err) {
+    console.error("[courses/POST] Failed to create course:", err);
+    return NextResponse.json(
+      { error: "Unable to save course. Please try again." },
+      { status: 500 }
+    );
+  }
 }

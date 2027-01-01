@@ -299,4 +299,42 @@ export async function runMigrations(db: DbAdapter): Promise<void> {
       "UPDATE users SET full_name = ?, avatar_initials = ?, updated_at = datetime('now') WHERE role = 'super_admin' AND full_name = ?"
     )
     .run("Molana Ali Haider", "MH", "Dr. Mahmood Al-Qasimi");
+
+  // Update legacy default contact phone / WhatsApp if unchanged
+  await db
+    .prepare(
+      "UPDATE settings SET value = ?, updated_at = datetime('now') WHERE key = 'contact_phone' AND value = ?"
+    )
+    .run("03351341346", "+92 300 482 1950");
+  await db
+    .prepare(
+      "UPDATE settings SET value = ?, updated_at = datetime('now') WHERE key = 'whatsapp' AND value = ?"
+    )
+    .run("+923351341346", "+923004821950");
+
+  // Update legacy default campus address if unchanged
+  await db
+    .prepare(
+      "UPDATE settings SET value = ?, updated_at = datetime('now') WHERE key = 'address_en' AND value = ?"
+    )
+    .run(
+      "Thana Road, Jatoi, District Muzaffargarh",
+      "Suite 402, Al-Noor Academic Center, Gulberg III, Lahore & Global Online Campus"
+    );
+  await db
+    .prepare(
+      "UPDATE settings SET value = ?, updated_at = datetime('now') WHERE key = 'address_ur' AND value = ?"
+    )
+    .run(
+      "تھانہ روڈ، جتوئی، ضلع مظفرگڑھ",
+      "سوٹ 402، النور اکیڈمک سینٹر، گلبرگ 3، لاہور اور گلوبل آن لائن کیمپس"
+    );
+  await db
+    .prepare(
+      "UPDATE settings SET value = ?, updated_at = datetime('now') WHERE key = 'address_ar' AND value = ?"
+    )
+    .run(
+      "طريق تهانه، جتوي، مديرية مظفرغره",
+      "مكتب 402، مركز النور الأكاديمي، لاهور والحرم الإلكتروني العالمي"
+    );
 }

@@ -5,32 +5,49 @@ import { getDb, toPlain } from "@/db";
 import { requireApiAuth } from "@/lib/auth";
 import { logAudit } from "@/lib/audit";
 
+const MAX_MEDIA_URL_LEN = 5_000_000; // supports Vercel base64 data URLs up to ~3 MB files
+
 const patchSchema = z.object({
   action: z.enum(["update", "publish", "unpublish", "archive"]).optional().default("update"),
-  code: z.string().min(2).max(24).optional(),
-  titleEn: z.string().min(2).max(160).optional(),
+  code: z.preprocess(
+    (v) => (typeof v === "string" ? v.trim() || undefined : v === null ? undefined : v),
+    z.string().min(2, "Course code must be at least 2 characters.").max(24).optional()
+  ),
+  titleEn: z.string().trim().min(2, "Course title (English) must be at least 2 characters.").max(160).optional(),
   titleUr: z.string().max(160).optional().nullable(),
   titleAr: z.string().max(160).optional().nullable(),
-  slug: z.string().max(160).optional(),
-  thumbnailUrl: z.string().max(500).optional().nullable(),
-  descriptionEn: z.string().min(5).max(3000).optional(),
+  slug: z.preprocess(
+    (v) => (typeof v === "string" ? v.trim() || undefined : v === null ? undefined : v),
+    z.string().max(160).optional()
+  ),
+  thumbnailUrl: z.string().max(MAX_MEDIA_URL_LEN, "Thumbnail URL or image is too large.").optional().nullable(),
+  descriptionEn: z.string().trim().min(5, "Description (English) must be at least 5 characters.").max(3000).optional(),
   descriptionUr: z.string().max(3000).optional().nullable(),
   descriptionAr: z.string().max(3000).optional().nullable(),
-  department: z.string().min(2).max(100).optional(),
+  department: z.preprocess(
+    (v) => (typeof v === "string" ? v.trim() || undefined : v),
+    z.string().min(2).max(100).optional()
+  ),
   category: z.enum(["qaida", "nazra", "hifz", "tajweed", "arabic", "islamic_studies", "tafseer"]).optional(),
   level: z.enum(["beginner", "intermediate", "advanced", "all_levels"]).optional(),
-  assignedTeacherId: z.coerce.number().int().positive().optional().nullable(),
+  assignedTeacherId: z.preprocess(
+    (v) => (v === "" || v === null || v === undefined ? null : v),
+    z.coerce.number().int().positive().nullable().optional()
+  ),
   durationMonths: z.coerce.number().int().min(1).max(60).optional(),
   durationLabel: z.string().max(80).optional().nullable(),
   sessionsPerWeek: z.coerce.number().int().min(1).max(7).optional(),
   startDate: z.string().max(30).optional().nullable(),
   endDate: z.string().max(30).optional().nullable(),
-  monthlyFee: z.coerce.number().min(0).max(50000).optional(),
+  monthlyFee: z.coerce.number().min(0).max(1_000_000).optional(),
   isFree: z.boolean().optional(),
   maxStudents: z.coerce.number().int().min(1).max(5000).optional(),
   requirements: z.string().max(2000).optional().nullable(),
   learningOutcomes: z.string().max(2000).optional().nullable(),
-  courseLanguage: z.string().max(100).optional(),
+  courseLanguage: z.preprocess(
+    (v) => (typeof v === "string" ? v.trim() || undefined : v),
+    z.string().max(100).optional()
+  ),
   status: z.enum(["draft", "published", "archived"]).optional(),
 });
 
@@ -116,7 +133,12 @@ export async function PATCH(
 
   const parsed = patchSchema.safeParse(await req.json());
   if (!parsed.success) {
-    return NextResponse.json({ error: "Invalid update payload.", details: parsed.error.flatten() }, { status: 400 });
+    const firstIssue = parsed.error.issues[0];
+    const fieldLabel = firstIssue?.path?.join(".") || "";
+    const message = firstIssue
+      ? `${firstIssue.message}${fieldLabel ? ` (${fieldLabel})` : ""}`
+      : "Invalid update payload.";
+    return NextResponse.json({ error: message, details: parsed.error.flatten() }, { status: 400 });
   }
 
   const d = parsed.data;
@@ -157,6 +179,21 @@ export async function PATCH(
     nextSlug = candidate;
   }
 
+  // Check duplicate course code on edit
+  let nextCode = String(existing.code);
+  if (d.code) {
+    const candidateCode = d.code.trim().toUpperCase().replace(/[^A-Z0-9-]/g, "");
+    if (candidateCode.length >= 2 && candidateCode !== existing.code) {
+      const codeConflict = await db
+        .prepare("SELECT id FROM courses WHERE code = ? AND id != ?")
+        .get(candidateCode, courseId);
+      if (codeConflict) {
+        return NextResponse.json({ error: `Course code "${candidateCode}" is already in use.` }, { status: 409 });
+      }
+      nextCode = candidateCode;
+    }
+  }
+
   const nextIsFree = d.isFree !== undefined ? (d.isFree ? 1 : 0) : Number(existing.is_free || 0);
   const nextFee = nextIsFree === 1 ? 0 : d.monthlyFee !== undefined ? d.monthlyFee : Number(existing.monthly_fee);
   const nextStatus = d.status || String(existing.status || "published");
@@ -193,7 +230,7 @@ export async function PATCH(
       updated_at = datetime('now')
      WHERE id = ?`
   ).run(
-    d.code ? d.code.trim().toUpperCase() : String(existing.code),
+    nextCode,
     nextSlug,
     d.titleEn !== undefined ? d.titleEn.trim() : String(existing.title_en),
     d.titleUr !== undefined ? (d.titleUr?.trim() || String(existing.title_en)) : String(existing.title_ur),

@@ -77,7 +77,7 @@ const DEFAULT_FORM = {
   requirements: "",
   learningOutcomes: "",
   courseLanguage: "English / Urdu / Arabic",
-  status: "draft" as "draft" | "published" | "archived",
+  status: "published" as "draft" | "published" | "archived",
 };
 
 const LESSON_ICON: Record<string, typeof FileText> = {
@@ -261,13 +261,25 @@ export function CourseManager({
 
   const submitCourse = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (form.titleEn.trim().length < 2) {
+      toast(tr("Course title must be at least 2 characters.", "کورس کا نام کم از کم 2 حروف کا ہونا چاہیے۔", "يجب أن يكون عنوان الدورة حرفين على الأقل."), "error");
+      return;
+    }
+    if (form.descriptionEn.trim().length < 5) {
+      toast(tr("Description must be at least 5 characters.", "تفصیل کم از کم 5 حروف کی ہونی چاہیے۔", "يجب أن يكون الوصف 5 أحرف على الأقل."), "error");
+      return;
+    }
     setSaving(true);
     try {
       const payload = {
         ...form,
         type: "course",
+        code: form.code.trim() || undefined,
+        slug: form.slug.trim() || undefined,
+        department: form.department.trim() || "Quran Studies",
         assignedTeacherId: form.assignedTeacherId ? Number(form.assignedTeacherId) : null,
         durationMonths: Number(form.durationMonths) || 6,
+        durationLabel: form.durationLabel.trim() || `${Number(form.durationMonths) || 6} Months`,
         sessionsPerWeek: Number(form.sessionsPerWeek) || 5,
         monthlyFee: form.isFree ? 0 : Number(form.monthlyFee) || 0,
         maxStudents: Number(form.maxStudents) || 50,
@@ -279,7 +291,7 @@ export function CourseManager({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(editingId ? { action: "update", ...payload } : payload),
       });
-      const out = await res.json();
+      const out = await res.json().catch(() => ({}));
       if (!res.ok) {
         toast(out.error || "Could not save course.", "error");
         return;
@@ -293,6 +305,8 @@ export function CourseManager({
       setFormOpen(false);
       load();
       onChanged?.();
+    } catch {
+      toast(tr("Network error while saving course.", "کورس محفوظ کرتے وقت نیٹ ورک خرابی۔", "خطأ في الشبكة أثناء حفظ الدورة."), "error");
     } finally {
       setSaving(false);
     }
@@ -356,49 +370,75 @@ export function CourseManager({
   // Content management loaders & actions
   const openContent = async (c: Course) => {
     setContentCourse(c);
-    const res = await fetch(`/api/admin/courses/${c.id}/content`);
+    const res = await fetch(`/api/admin/courses/${c.id}/content`, { cache: "no-store" });
     if (res.ok) {
       const json = await res.json();
-      setSections(json.sections || []);
-      if (json.sections?.[0]) {
-        setLessonForm((f) => ({ ...f, sectionId: String(json.sections[0].id) }));
-      }
+      const loadedSections: CourseSection[] = json.sections || [];
+      setSections(loadedSections);
+      setLessonForm((f) => {
+        const stillExists = loadedSections.some((sec) => String(sec.id) === f.sectionId);
+        return {
+          ...f,
+          sectionId: stillExists
+            ? f.sectionId
+            : loadedSections[0]
+              ? String(loadedSections[0].id)
+              : "",
+        };
+      });
+    } else {
+      const out = await res.json().catch(() => ({}));
+      toast(out.error || "Could not load course content.", "error");
     }
   };
 
   const addSection = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!contentCourse) return;
-    const res = await fetch(`/api/admin/courses/${contentCourse.id}/content`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ entity: "section", ...secForm }),
-    });
-    if (res.ok) {
+    try {
+      const res = await fetch(`/api/admin/courses/${contentCourse.id}/content`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ entity: "section", ...secForm }),
+      });
+      const out = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast(out.error || "Could not add section.", "error");
+        return;
+      }
       setSecForm({ title: "", sectionType: "module", description: "" });
       toast(tr("Section added!", "سیکشن شامل کر دیا گیا!", "تمت إضافة القسم!"), "success");
       openContent(contentCourse);
       load();
+    } catch {
+      toast("Network error while adding section.", "error");
     }
   };
 
   const addLesson = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!contentCourse || !lessonForm.sectionId) return;
-    const res = await fetch(`/api/admin/courses/${contentCourse.id}/content`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        entity: "lesson",
-        ...lessonForm,
-        durationMinutes: lessonForm.durationMinutes ? Number(lessonForm.durationMinutes) : null,
-      }),
-    });
-    if (res.ok) {
+    try {
+      const res = await fetch(`/api/admin/courses/${contentCourse.id}/content`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          entity: "lesson",
+          ...lessonForm,
+          durationMinutes: lessonForm.durationMinutes ? Number(lessonForm.durationMinutes) : null,
+        }),
+      });
+      const out = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast(out.error || "Could not add lesson.", "error");
+        return;
+      }
       setLessonForm((f) => ({ ...f, title: "", contentText: "", resourceUrl: "", isPreview: false }));
       toast(tr("Lesson added!", "سبق شامل کر دیا گیا!", "تمت إضافة الدرس!"), "success");
       openContent(contentCourse);
       load();
+    } catch {
+      toast("Network error while adding lesson.", "error");
     }
   };
 
@@ -831,13 +871,12 @@ export function CourseManager({
           {/* Slug, Code, Status */}
           <div className="grid sm:grid-cols-3 gap-4">
             <div>
-              <label className="block text-xs font-semibold text-[#42554d] mb-1">Course Slug *</label>
+              <label className="block text-xs font-semibold text-[#42554d] mb-1">Course Slug (auto if blank)</label>
               <input
-                required
                 className="input-field font-mono text-xs"
                 value={form.slug}
                 onChange={(e) => setForm({ ...form, slug: e.target.value })}
-                placeholder="advanced-tajweed-mastery"
+                placeholder="advanced-tajweed-mastery (auto)"
               />
             </div>
             <div>
@@ -992,7 +1031,13 @@ export function CourseManager({
                 min={1}
                 className="input-field"
                 value={form.durationMonths}
-                onChange={(e) => setForm({ ...form, durationMonths: e.target.value, durationLabel: `${e.target.value} Months` })}
+                onChange={(e) =>
+                  setForm({
+                    ...form,
+                    durationMonths: e.target.value,
+                    durationLabel: e.target.value ? `${e.target.value} Months` : "",
+                  })
+                }
               />
             </div>
             <div>
