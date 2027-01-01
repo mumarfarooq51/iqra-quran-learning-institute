@@ -141,6 +141,8 @@ export function CourseManager({
   // Delete Confirmation Modal
   const [deleteTarget, setDeleteTarget] = useState<Course | null>(null);
   const [deleteWarning, setDeleteWarning] = useState<string | null>(null);
+  const [deleteActiveEnrollments, setDeleteActiveEnrollments] = useState(0);
+  const [deleting, setDeleting] = useState(false);
 
   // Content Management Modal
   const [contentCourse, setContentCourse] = useState<Course | null>(null);
@@ -296,7 +298,7 @@ export function CourseManager({
     }
   };
 
-  const quickAction = async (c: Course, action: "publish" | "unpublish" | "archive") => {
+  const quickAction = async (c: Course, action: "publish" | "unpublish" | "archive"): Promise<boolean> => {
     const res = await fetch(`/api/admin/courses/${c.id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
@@ -305,7 +307,7 @@ export function CourseManager({
     const out = await res.json();
     if (!res.ok) {
       toast(out.error || "Action failed.", "error");
-      return;
+      return false;
     }
     toast(
       action === "publish"
@@ -317,10 +319,12 @@ export function CourseManager({
     );
     load();
     onChanged?.();
+    return true;
   };
 
   const confirmDelete = async (force = false) => {
-    if (!deleteTarget) return;
+    if (!deleteTarget || deleting) return;
+    setDeleting(true);
     setDeleteWarning(null);
     try {
       const url = `/api/admin/courses/${deleteTarget.id}${force ? "?force=1" : ""}`;
@@ -329,17 +333,23 @@ export function CourseManager({
       if (!res.ok) {
         const error = out.error || "Cannot delete this course.";
         setDeleteWarning(error);
+        if (res.status === 409 && out.canArchive && Number(out.activeEnrollments) > 0) {
+          setDeleteActiveEnrollments(Number(out.activeEnrollments));
+        }
         if (res.status !== 409) toast(error, "error");
         return;
       }
       toast(tr("Course deleted permanently.", "کورس مستقل طور پر حذف کر دیا گیا۔", "تم حذف الدورة نهائياً."), "success");
       setDeleteTarget(null);
       setDeleteWarning(null);
+      setDeleteActiveEnrollments(0);
       load();
       onChanged?.();
     } catch {
       setDeleteWarning("Network error while deleting course. Please try again.");
       toast("Network error while deleting course.", "error");
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -718,7 +728,11 @@ export function CourseManager({
                                   <Archive className="h-4 w-4" />
                                 </button>
                               )}
-                              <button type="button" title={tr("Delete", "حذف کریں", "حذف")} onClick={() => { setDeleteTarget(c); setDeleteWarning(null); }} className="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50 cursor-pointer">
+                              <button type="button" title={tr("Delete", "حذف کریں", "حذف")} onClick={() => {
+                                setDeleteTarget(c);
+                                setDeleteWarning(null);
+                                setDeleteActiveEnrollments(Number(c.enrollment_count || 0));
+                              }} className="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50 cursor-pointer">
                                 <Trash2 className="h-4 w-4" />
                               </button>
                             </>
@@ -1098,40 +1112,57 @@ export function CourseManager({
                 `هل أنت متأكد من حذف "${deleteTarget.title_ar || deleteTarget.title_en}"؟`
               )}
             </p>
-            {deleteWarning && (
+            {(deleteWarning || deleteActiveEnrollments > 0) && (
               <div className="rounded-xl bg-amber-50 border border-amber-200 p-3 text-xs text-amber-900 space-y-2">
-                <p>{deleteWarning}</p>
-                <div className="flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      await quickAction(deleteTarget, "archive");
-                      setDeleteTarget(null);
-                    }}
-                    className="btn-gold !py-1.5 !px-3 !text-xs"
-                  >
-                    <Archive className="h-3.5 w-3.5" />
-                    <span>{tr("Archive Safely Instead", "حذف کرنے کے بجائے محفوظ کریں", "أرشفة بدلاً من الحذف")}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => confirmDelete(true)}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-rose-700 hover:bg-rose-800 text-white px-3 py-1.5 text-xs font-semibold cursor-pointer"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                    <span>{tr("Force Delete Anyway", "پھر بھی مستقل حذف کریں", "حذف نهائي")}</span>
-                  </button>
-                </div>
+                <p>
+                  {deleteWarning ||
+                    tr(
+                      `This course has ${deleteActiveEnrollments} active enrollment(s). Archive it to keep student records, or permanently delete the course and its enrollments.`,
+                      `اس کورس میں ${deleteActiveEnrollments} فعال داخلے ہیں۔ طلبہ کا ریکارڈ محفوظ رکھنے کے لیے آرکائیو کریں، یا کورس اور داخلے مستقل حذف کریں۔`,
+                      `توجد ${deleteActiveEnrollments} تسجيلات نشطة. قم بأرشفة الدورة لحفظ سجلات الطلاب، أو احذف الدورة وتسجيلاتها نهائياً.`
+                    )}
+                </p>
+                {deleteActiveEnrollments > 0 && (
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      disabled={deleting}
+                      onClick={async () => {
+                        const archived = await quickAction(deleteTarget, "archive");
+                        if (archived) {
+                          setDeleteTarget(null);
+                          setDeleteWarning(null);
+                          setDeleteActiveEnrollments(0);
+                        }
+                      }}
+                      className="btn-gold !py-1.5 !px-3 !text-xs disabled:opacity-50"
+                    >
+                      <Archive className="h-3.5 w-3.5" />
+                      <span>{tr("Archive Safely Instead", "حذف کرنے کے بجائے محفوظ کریں", "أرشفة بدلاً من الحذف")}</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={deleting}
+                      onClick={() => confirmDelete(true)}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-rose-700 hover:bg-rose-800 text-white px-3 py-1.5 text-xs font-semibold cursor-pointer disabled:opacity-50"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      <span>{deleting ? tr("Deleting...", "حذف ہو رہا ہے...", "جارٍ الحذف...") : tr("Force Delete Anyway", "پھر بھی مستقل حذف کریں", "حذف نهائي")}</span>
+                    </button>
+                  </div>
+                )}
               </div>
             )}
             <div className="flex justify-end gap-2">
-              <button type="button" onClick={() => setDeleteTarget(null)} className="btn-outline">
+              <button type="button" disabled={deleting} onClick={() => setDeleteTarget(null)} className="btn-outline disabled:opacity-50">
                 {tr("Cancel", "منسوخ", "إلغاء")}
               </button>
-              <button type="button" onClick={() => confirmDelete(Boolean(deleteWarning))} className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white px-4 py-2 text-sm font-semibold cursor-pointer">
-                <Trash2 className="h-4 w-4" />
-                <span>{tr("Delete", "حذف کریں", "حذف")}</span>
-              </button>
+              {deleteActiveEnrollments === 0 && (
+                <button type="button" disabled={deleting} onClick={() => confirmDelete(false)} className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white px-4 py-2 text-sm font-semibold cursor-pointer disabled:opacity-50">
+                  <Trash2 className="h-4 w-4" />
+                  <span>{deleting ? tr("Deleting...", "حذف ہو رہا ہے...", "جارٍ الحذف...") : tr("Delete", "حذف کریں", "حذف")}</span>
+                </button>
+              )}
             </div>
           </div>
         )}
