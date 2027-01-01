@@ -15,7 +15,11 @@ const admissionSchema = z.object({
   email: z.string().email().optional().or(z.literal("")).nullable(),
   address: z.string().max(400).optional().nullable(),
   previousEducation: z.string().max(300).optional().nullable(),
-  courseId: z.coerce.number().int().positive(),
+  courseId: z.preprocess(
+    (v) => (v === "" || v === null || v === undefined ? null : v),
+    z.coerce.number().int().positive().nullable().optional()
+  ),
+  courseName: z.string().trim().min(2, "Please enter the course name.").max(160).optional().nullable(),
   department: z.string().max(120).optional().nullable(),
   guardianInfo: z.string().max(300).optional().nullable(),
   photoUrl: z.string().max(400).optional().nullable(),
@@ -39,17 +43,33 @@ export async function POST(req: Request) {
 
     const d = parsed.data;
     const db = await getDb();
-    const course = await db
-      .prepare("SELECT id, title_en, department FROM courses WHERE id = ? AND is_active = 1 AND status = 'published'")
-      .get(d.courseId) as { id: number; title_en: string; department: string } | undefined;
+    let matchedCourse: { id: number; title_en: string; department: string } | undefined;
 
-    if (!course) {
-      return NextResponse.json({ error: "Selected course is not open for admission." }, { status: 400 });
+    if (d.courseId) {
+      matchedCourse = (await db
+        .prepare("SELECT id, title_en, department FROM courses WHERE id = ? AND is_active = 1 AND status = 'published'")
+        .get(d.courseId)) as { id: number; title_en: string; department: string } | undefined;
     }
 
+    const typedCourseName = d.courseName?.trim() || "";
+    if (!typedCourseName && !matchedCourse) {
+      return NextResponse.json({ error: "Please enter the course you want to apply for." }, { status: 400 });
+    }
+
+    if (!matchedCourse && typedCourseName) {
+      matchedCourse = (await db
+        .prepare(
+          "SELECT id, title_en, department FROM courses WHERE (LOWER(title_en) = LOWER(?) OR title_ur = ? OR title_ar = ?) AND is_active = 1 AND status = 'published' LIMIT 1"
+        )
+        .get(typedCourseName, typedCourseName, typedCourseName)) as
+        | { id: number; title_en: string; department: string }
+        | undefined;
+    }
+
+    const finalCourseName = typedCourseName || matchedCourse?.title_en || "";
     const count = (await db.prepare("SELECT COUNT(*) as c FROM admissions").get() as { c: number }).c;
     const appNo = `ADM-${new Date().getUTCFullYear()}-${String(count + 1001).padStart(4, "0")}`;
-    const deptName = d.department?.trim() || course.department || "Quran Studies";
+    const deptName = d.department?.trim() || matchedCourse?.department || "Quran Studies";
     const submissionDate = new Date().toISOString().slice(0, 10);
 
     const res = await db
@@ -57,9 +77,9 @@ export async function POST(req: Request) {
         `INSERT INTO admissions (
           application_no, student_name, father_name, date_of_birth, age, gender, parent_name,
           email, phone, whatsapp_number, address, previous_education, country,
-          course_id, department, guardian_info, photo_url, documents_url,
+          course_id, desired_course, department, guardian_info, photo_url, documents_url,
           preferred_time, preferred_lang, notes, status
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING_REVIEW')`
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING_REVIEW')`
       )
       .run(
         appNo,
@@ -75,7 +95,8 @@ export async function POST(req: Request) {
         d.address?.trim() || null,
         d.previousEducation?.trim() || null,
         d.country?.trim() || null,
-        course.id,
+        matchedCourse?.id ?? null,
+        finalCourseName,
         deptName,
         d.guardianInfo?.trim() || null,
         d.photoUrl?.trim() || null,
@@ -96,7 +117,7 @@ export async function POST(req: Request) {
       "ADMISSION_SUBMITTED",
       "admission",
       appNo,
-      `Admission application ${appNo} submitted for ${d.studentName} (${course.title_en}).`
+      `Admission application ${appNo} submitted for ${d.studentName} (${finalCourseName}).`
     );
 
     // Trigger WhatsApp Business Cloud API notification to Admin (honest status logged!)
@@ -105,7 +126,7 @@ export async function POST(req: Request) {
       studentName: d.studentName.trim(),
       fatherName: d.fatherName.trim(),
       phoneNumber: d.phone.trim(),
-      courseName: course.title_en,
+      courseName: finalCourseName,
       departmentName: deptName,
       submissionDate,
     });
@@ -120,7 +141,7 @@ export async function POST(req: Request) {
         d.studentName.trim(),
         d.fatherName.trim(),
         d.phone.trim(),
-        course.title_en,
+        finalCourseName,
         deptName,
         submissionDate,
       ],

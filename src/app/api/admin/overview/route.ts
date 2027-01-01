@@ -13,7 +13,7 @@ export async function GET() {
     db.prepare("SELECT * FROM courses ORDER BY id ASC").all(),
     db
       .prepare(
-        `SELECT a.*, c.title_en as course_title
+        `SELECT a.*, COALESCE(NULLIF(a.desired_course, ''), c.title_en) as course_title
          FROM admissions a
          LEFT JOIN courses c ON c.id = a.course_id
          ORDER BY CASE WHEN a.status IN ('PENDING_REVIEW', 'pending') THEN 0 ELSE 1 END, a.created_at DESC, a.id DESC`

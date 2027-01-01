@@ -7,7 +7,7 @@ import { PublicHeader } from "@/components/layout/PublicHeader";
 import { PublicFooter } from "@/components/layout/PublicFooter";
 import { useLanguage } from "@/lib/i18n/context";
 import { useToast } from "@/components/ui/Toast";
-import { formatCurrency, pickLang } from "@/lib/utils";
+import { pickLang } from "@/lib/utils";
 import type { Course, InstitutionSettings, SessionUser } from "@/types";
 
 export function AdmissionsClient({
@@ -24,7 +24,9 @@ export function AdmissionsClient({
   const { lang, t } = useLanguage();
   const { toast } = useToast();
 
-  const initialCourse = courses.find((c) => c.id === defaultCourseId) || courses[0];
+  const prefilledCourse = defaultCourseId
+    ? courses.find((c) => c.id === defaultCourseId)
+    : undefined;
   const [form, setForm] = useState({
     studentName: "",
     fatherName: "",
@@ -35,8 +37,14 @@ export function AdmissionsClient({
     email: "",
     address: "",
     previousEducation: "",
-    courseId: initialCourse ? String(initialCourse.id) : "",
-    department: initialCourse?.department || "Quran Studies",
+    courseName: prefilledCourse
+      ? pickLang(lang, {
+          en: prefilledCourse.title_en,
+          ur: prefilledCourse.title_ur,
+          ar: prefilledCourse.title_ar,
+        })
+      : "",
+    department: prefilledCourse?.department || "Quran Studies",
     guardianInfo: "",
     photoUrl: "",
     documentsUrl: "",
@@ -191,22 +199,28 @@ export function AdmissionsClient({
 
                 <div className="grid sm:grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-xs font-semibold text-[#42554d] mb-1">Desired Course *</label>
-                    <select
+                    <label className="block text-xs font-semibold text-[#42554d] mb-1">
+                      {lang === "ur"
+                        ? "مطلوبہ کورس *"
+                        : lang === "ar"
+                          ? "الدورة المطلوبة *"
+                          : "Desired Course *"}
+                    </label>
+                    <input
+                      type="text"
                       required
+                      minLength={2}
                       className="input-field"
-                      value={form.courseId}
-                      onChange={(e) => {
-                        const c = courses.find((x) => String(x.id) === e.target.value);
-                        setForm({ ...form, courseId: e.target.value, department: c?.department || form.department });
-                      }}
-                    >
-                      {courses.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {pickLang(lang, { en: c.title_en, ur: c.title_ur, ar: c.title_ar })} ({c.is_free ? "Free" : `${formatCurrency(c.monthly_fee, settings.currency_symbol)}/mo`})
-                        </option>
-                      ))}
-                    </select>
+                      placeholder={
+                        lang === "ur"
+                          ? "کورس کا نام لکھیں (مثال: حفظ القرآن، تجوید، نورانی قاعدہ)"
+                          : lang === "ar"
+                            ? "اكتب اسم الدورة المطلوبة"
+                            : "Type course name (e.g. Noorani Qaida, Nazra, Hifz, Tajweed)"
+                      }
+                      value={form.courseName}
+                      onChange={(e) => setForm({ ...form, courseName: e.target.value })}
+                    />
                   </div>
                   <div>
                     <label className="block text-xs font-semibold text-[#42554d] mb-1">Academic Department</label>

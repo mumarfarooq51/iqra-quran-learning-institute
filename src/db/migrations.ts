@@ -31,6 +31,7 @@ export async function runMigrations(db: DbAdapter): Promise<void> {
   await addColumnIfMissing(db, "admissions", "address", "TEXT");
   await addColumnIfMissing(db, "admissions", "previous_education", "TEXT");
   await addColumnIfMissing(db, "admissions", "department", "TEXT");
+  await addColumnIfMissing(db, "admissions", "desired_course", "TEXT");
   await addColumnIfMissing(db, "admissions", "guardian_info", "TEXT");
   await addColumnIfMissing(db, "admissions", "photo_url", "TEXT");
   await addColumnIfMissing(db, "admissions", "documents_url", "TEXT");
@@ -121,6 +122,7 @@ export async function runMigrations(db: DbAdapter): Promise<void> {
         address TEXT,
         previous_education TEXT,
         department TEXT,
+        desired_course TEXT,
         guardian_info TEXT,
         photo_url TEXT,
         documents_url TEXT,
@@ -130,7 +132,7 @@ export async function runMigrations(db: DbAdapter): Promise<void> {
       INSERT INTO admissions_new (
         id, application_no, student_name, age, gender, parent_name, email, phone, country, course_id,
         preferred_time, preferred_lang, prior_knowledge, notes, status, reviewed_by, reviewed_at, created_at,
-        father_name, date_of_birth, whatsapp_number, address, previous_education, department, guardian_info,
+        father_name, date_of_birth, whatsapp_number, address, previous_education, department, desired_course, guardian_info,
         photo_url, documents_url, linked_user_id, decision_notes
       )
       SELECT
@@ -142,7 +144,7 @@ export async function runMigrations(db: DbAdapter): Promise<void> {
              ELSE status END,
         reviewed_by, reviewed_at, created_at,
         COALESCE(father_name, parent_name), date_of_birth, COALESCE(whatsapp_number, phone), address, previous_education,
-        department, guardian_info, photo_url, documents_url, linked_user_id, decision_notes
+        department, desired_course, guardian_info, photo_url, documents_url, linked_user_id, decision_notes
       FROM admissions;
       DROP TABLE admissions;
       ALTER TABLE admissions_new RENAME TO admissions;
