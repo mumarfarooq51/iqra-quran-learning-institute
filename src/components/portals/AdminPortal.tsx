@@ -20,6 +20,7 @@ import {
   CheckCircle2,
   XCircle,
   Clock,
+  RefreshCw,
 } from "lucide-react";
 import { PortalShell, type PortalNavItem } from "@/components/layout/PortalShell";
 import { StatCard } from "@/components/ui/StatCard";
@@ -120,6 +121,13 @@ export function AdminPortal({
   useEffect(() => {
     load();
   }, [load]);
+
+  const handleSelectTab = (nextTab: string) => {
+    setTab(nextTab);
+    if (nextTab === "overview" || nextTab === "admissions") {
+      load();
+    }
+  };
 
   const decideAdmission = async (
     id: number,
@@ -406,7 +414,21 @@ export function AdminPortal({
       user={currentUser}
       navItems={navItems}
       activeTab={tab}
-      onSelectTab={setTab}
+      onSelectTab={handleSelectTab}
+      headerActions={
+        <button
+          type="button"
+          onClick={load}
+          disabled={loading}
+          className="btn-outline !py-1.5 !px-3 !text-xs disabled:opacity-50"
+          title="Refresh data"
+        >
+          <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
+          <span className="hidden sm:inline">
+            {lang === "ur" ? "تازہ کریں" : lang === "ar" ? "تحديث" : "Refresh"}
+          </span>
+        </button>
+      }
       title={
         t("brandShort") +
         " — " +

@@ -88,7 +88,7 @@ export function AdmissionsClient({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(form),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         toast(data.error || "Could not submit application.", "error");
         return;
@@ -141,7 +141,34 @@ export function AdmissionsClient({
             </p>
             <div className="pt-4 flex flex-wrap justify-center gap-3">
               <Link href="/" className="btn-primary">Return Home</Link>
-              <button type="button" onClick={() => setSubmittedInfo(null)} className="btn-outline">
+              <button
+                type="button"
+                onClick={() => {
+                  setSubmittedInfo(null);
+                  setForm({
+                    studentName: "",
+                    fatherName: "",
+                    dateOfBirth: "",
+                    gender: "Male",
+                    phone: "",
+                    whatsappNumber: "",
+                    email: "",
+                    address: "",
+                    previousEducation: "",
+                    courseId: "",
+                    courseName: "",
+                    department: "Quran Studies",
+                    guardianInfo: "",
+                    photoUrl: "",
+                    documentsUrl: "",
+                    country: "",
+                    preferredTime: "Evening (Flexible)",
+                    preferredLang: lang,
+                    notes: "",
+                  });
+                }}
+                className="btn-outline"
+              >
                 Submit Another Application
               </button>
             </div>

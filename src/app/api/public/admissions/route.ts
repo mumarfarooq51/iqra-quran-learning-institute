@@ -1,18 +1,30 @@
 import { NextResponse } from "next/server";
+import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getDb } from "@/db";
 import { logAudit } from "@/lib/audit";
 import { buildAdmissionAlertText, dispatchWhatsAppNotification } from "@/lib/whatsapp";
 
+const MAX_MEDIA_URL_LEN = 5_000_000; // supports Vercel base64 data URLs up to ~3 MB files
+
 const admissionSchema = z.object({
-  studentName: z.string().min(2).max(120),
-  fatherName: z.string().min(2).max(120),
+  studentName: z.string().trim().min(2, "Student full name is required.").max(120),
+  fatherName: z.string().trim().min(2, "Father's name is required.").max(120),
   dateOfBirth: z.string().max(30).optional().nullable(),
-  age: z.coerce.number().int().min(3).max(95).optional().nullable(),
+  age: z.preprocess(
+    (v) => (v === "" || v === null || v === undefined ? null : v),
+    z.coerce.number().int().min(3).max(95).nullable().optional()
+  ),
   gender: z.enum(["Male", "Female"]).optional().default("Male"),
-  phone: z.string().min(6).max(40),
-  whatsappNumber: z.string().min(6).max(40).optional().nullable(),
-  email: z.string().email().optional().or(z.literal("")).nullable(),
+  phone: z.string().trim().min(6, "Valid contact number is required.").max(40),
+  whatsappNumber: z.preprocess(
+    (v) => (typeof v === "string" ? v.trim() || undefined : v === null ? undefined : v),
+    z.string().min(6, "Valid WhatsApp number is required.").max(40).optional()
+  ),
+  email: z.preprocess(
+    (v) => (typeof v === "string" ? v.trim() || undefined : v === null ? undefined : v),
+    z.string().email("Please enter a valid email address.").max(160).optional()
+  ),
   address: z.string().max(400).optional().nullable(),
   previousEducation: z.string().max(300).optional().nullable(),
   courseId: z.preprocess(
@@ -22,8 +34,8 @@ const admissionSchema = z.object({
   courseName: z.string().trim().min(2, "Please enter the course name.").max(160).optional().nullable(),
   department: z.string().max(120).optional().nullable(),
   guardianInfo: z.string().max(300).optional().nullable(),
-  photoUrl: z.string().max(400).optional().nullable(),
-  documentsUrl: z.string().max(400).optional().nullable(),
+  photoUrl: z.string().max(MAX_MEDIA_URL_LEN, "Uploaded photo is too large.").optional().nullable(),
+  documentsUrl: z.string().max(MAX_MEDIA_URL_LEN, "Uploaded document is too large.").optional().nullable(),
   preferredTime: z.string().max(80).optional().nullable(),
   preferredLang: z.enum(["en", "ur", "ar"]).optional().default("en"),
   country: z.string().max(80).optional().nullable(),
@@ -67,8 +79,16 @@ export async function POST(req: Request) {
     }
 
     const finalCourseName = typedCourseName || matchedCourse?.title_en || "";
-    const count = (await db.prepare("SELECT COUNT(*) as c FROM admissions").get() as { c: number }).c;
-    const appNo = `ADM-${new Date().getUTCFullYear()}-${String(count + 1001).padStart(4, "0")}`;
+    const year = new Date().getUTCFullYear();
+    const maxRow = (await db
+      .prepare("SELECT COALESCE(MAX(id), 0) as maxId FROM admissions")
+      .get()) as { maxId: number };
+    let seq = (maxRow?.maxId || 0) + 1001;
+    let appNo = `ADM-${year}-${String(seq).padStart(4, "0")}`;
+    while (await db.prepare("SELECT id FROM admissions WHERE application_no = ?").get(appNo)) {
+      seq += 1;
+      appNo = `ADM-${year}-${String(seq).padStart(4, "0")}`;
+    }
     const deptName = d.department?.trim() || matchedCourse?.department || "Quran Studies";
     const submissionDate = new Date().toISOString().slice(0, 10);
 
@@ -147,6 +167,7 @@ export async function POST(req: Request) {
       ],
     });
 
+    revalidatePath("/portal/super-admin");
     return NextResponse.json(
       {
         ok: true,
