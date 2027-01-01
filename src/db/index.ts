@@ -71,6 +71,7 @@ function createAdapter(client: Client, isRemote: boolean, desc: string): DbAdapt
 
 const globalForDb = globalThis as unknown as {
   __iqraDbPromise?: Promise<DbAdapter>;
+  __iqraDbWarned?: boolean;
 };
 
 function cleanEnv(val?: string): string {
@@ -106,27 +107,43 @@ function resolveDbConnection(): { url: string; authToken?: string; isRemote: boo
     };
   }
 
-  if (isVercel) {
-    throw new Error(
-      "[db] Persistent database is required on Vercel. Configure TURSO_DATABASE_URL and TURSO_AUTH_TOKEN before serving requests."
-    );
-  }
-
-  const dataDir = path.join(process.cwd(), "data");
+  // Fallback for local dev or Vercel deployments without Turso configured yet
+  const dataDir = isVercel ? "/tmp/data" : path.join(process.cwd(), "data");
   const dbPath =
     process.env.DATABASE_PATH && !process.env.DATABASE_PATH.startsWith("libsql://")
       ? process.env.DATABASE_PATH
       : path.join(dataDir, "iqra-lms.db");
 
-  const dir = path.dirname(dbPath);
-  if (!fs.existsSync(dir)) {
-    fs.mkdirSync(dir, { recursive: true });
+  try {
+    const dir = path.dirname(dbPath);
+    if (!fs.existsSync(dir)) {
+      fs.mkdirSync(dir, { recursive: true });
+    }
+    if (isVercel && !fs.existsSync(dbPath)) {
+      const bundledDb = path.join(process.cwd(), "data", "iqra-lms.db");
+      if (fs.existsSync(bundledDb)) {
+        try {
+          fs.copyFileSync(bundledDb, dbPath);
+        } catch {
+          // ignore read-only copy failure
+        }
+      }
+    }
+  } catch (err) {
+    console.warn("[db] Directory setup warning:", err);
+  }
+
+  if (isVercel && !globalForDb.__iqraDbWarned) {
+    globalForDb.__iqraDbWarned = true;
+    console.warn(
+      "[db] WARNING: TURSO_DATABASE_URL is not configured on Vercel. Falling back to ephemeral /tmp SQLite — add TURSO_DATABASE_URL and TURSO_AUTH_TOKEN in Vercel Environment Variables for persistent data across serverless instances."
+    );
   }
 
   return {
     url: `file:${dbPath.replace(/\\/g, "/")}`,
     isRemote: false,
-    desc: "local_sqlite_file",
+    desc: isVercel ? "vercel_tmp_ephemeral" : "local_sqlite_file",
   };
 }
 
