@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { getDb } from "@/db";
 import { getInstitutionSettings } from "@/lib/settings";
 
+export const dynamic = "force-dynamic";
+
 export async function GET() {
   const db = await getDb();
   const settings = await getInstitutionSettings();
@@ -24,15 +26,16 @@ export async function GET() {
   const teacherCount = (
     await db.prepare("SELECT COUNT(*) as c FROM users WHERE role = 'teacher' AND is_active = 1").get() as { c: number }
   ).c;
-  const courseCount = (
-    await db.prepare("SELECT COUNT(*) as c FROM courses WHERE is_active = 1").get() as { c: number }
-  ).c;
+  const courseCount = courses.length;
 
-  return NextResponse.json({
-    settings,
-    courses,
-    teachers,
-    announcements,
-    stats: { studentCount, teacherCount, courseCount },
-  });
+  return NextResponse.json(
+    {
+      settings,
+      courses,
+      teachers,
+      announcements,
+      stats: { studentCount, teacherCount, courseCount },
+    },
+    { headers: { "Cache-Control": "no-store" } }
+  );
 }

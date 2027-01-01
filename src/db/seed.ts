@@ -98,6 +98,14 @@ export async function seedDatabase(db: DbAdapter): Promise<void> {
     "Executive Leadership & Curriculum Oversight",
     superAdminPassHash
   );
+
+  if (process.env.NODE_ENV === "production") {
+    await db.prepare(
+      "INSERT INTO audit_logs (user_id, user_email, user_role, action, entity_type, entity_id, details) VALUES (?, ?, 'super_admin', 'SYSTEM_INITIALIZED', 'system', '1', 'Production database initialized.')"
+    ).run(superAdminId, superAdminEmail);
+    return;
+  }
+
   const adminId = await addUser("admin@iqraquran.edu", "Hafiz Salman Rasheed", "admin", "+92 300 100 0002", "Male", "Pakistan", "en", "Academic Director overseeing admissions and scheduling.", "Academic Administration");
   const accountantId = await addUser("accountant@iqraquran.edu", "Imran Siddiqui", "accountant", "+92 300 100 0003", "Male", "Pakistan", "en", "Certified financial administrator.", "Finance & Billing");
   const teacherTariqId = await addUser("ustadh.tariq@iqraquran.edu", "Qari Tariq Mehmood", "teacher", "+92 301 555 0101", "Male", "Pakistan", "ur", "Ijazah-certified Qari in Hafs 'an 'Asim.", "Hifz-ul-Quran & Applied Tajweed");
