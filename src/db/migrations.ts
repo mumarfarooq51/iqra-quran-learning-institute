@@ -292,4 +292,11 @@ export async function runMigrations(db: DbAdapter): Promise<void> {
         .run(qaidaId, s1, "Lesson 1: Mufradat Overview & Shapes", "lesson", "Interactive recognition of all 29 Arabic letters.", "", 20, 1, 1);
     }
   }
+
+  // Update legacy default super admin display name if unchanged
+  await db
+    .prepare(
+      "UPDATE users SET full_name = ?, avatar_initials = ?, updated_at = datetime('now') WHERE role = 'super_admin' AND full_name = ?"
+    )
+    .run("Molana Ali Haider", "MH", "Dr. Mahmood Al-Qasimi");
 }

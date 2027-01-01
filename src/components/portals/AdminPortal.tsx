@@ -30,6 +30,7 @@ import { useToast } from "@/components/ui/Toast";
 import { formatCurrency, formatDate } from "@/lib/utils";
 import { CourseManager } from "@/components/portals/CourseManager";
 import { SecurityGovernancePanel } from "@/components/portals/SecurityGovernancePanel";
+import { SuperAdminAccountCard } from "@/components/portals/SuperAdminAccountCard";
 import { WhatsAppPanel } from "@/components/portals/WhatsAppPanel";
 import type { InstitutionSettings, SessionUser } from "@/types";
 
@@ -59,6 +60,7 @@ export function AdminPortal({
 }) {
   const { lang, t } = useLanguage();
   const { toast } = useToast();
+  const [currentUser, setCurrentUser] = useState<SessionUser>(user);
   const [tab, setTab] = useState("overview");
   const [data, setData] = useState<AdminData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -401,7 +403,7 @@ export function AdminPortal({
 
   return (
     <PortalShell
-      user={user}
+      user={currentUser}
       navItems={navItems}
       activeTab={tab}
       onSelectTab={setTab}
@@ -662,8 +664,9 @@ export function AdminPortal({
           )}
 
           {tab === "settings" && (
-            <form onSubmit={saveSettings} className="card-elevated p-6 space-y-5">
-              <h2 className="text-lg font-bold text-[#0b3d2e]">Global Institution Settings</h2>
+            <div className="space-y-6">
+              <form onSubmit={saveSettings} className="card-elevated p-6 space-y-5">
+                <h2 className="text-lg font-bold text-[#0b3d2e]">Global Institution Settings</h2>
               <div className="grid sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-semibold text-[#42554d] mb-1">
@@ -798,7 +801,10 @@ export function AdminPortal({
               <button type="submit" className="btn-primary">
                 {t("save")}
               </button>
-            </form>
+              </form>
+
+              <SuperAdminAccountCard onUserUpdated={setCurrentUser} />
+            </div>
           )}
 
           {tab === "backup" && (

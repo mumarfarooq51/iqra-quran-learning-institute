@@ -88,7 +88,7 @@ export async function seedDatabase(db: DbAdapter): Promise<void> {
 
   const superAdminId = await addUser(
     superAdminEmail,
-    "Dr. Mahmood Al-Qasimi",
+    "Molana Ali Haider",
     "super_admin",
     "+92 300 100 0001",
     "Male",
