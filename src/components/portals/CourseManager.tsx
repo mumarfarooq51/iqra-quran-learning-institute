@@ -327,8 +327,9 @@ export function CourseManager({
       const res = await fetch(url, { method: "DELETE" });
       const out = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setDeleteWarning(out.error || "Cannot delete this course.");
-        toast(out.error || "Could not delete course.", "error");
+        const error = out.error || "Cannot delete this course.";
+        setDeleteWarning(error);
+        if (res.status !== 409) toast(error, "error");
         return;
       }
       toast(tr("Course deleted permanently.", "کورس مستقل طور پر حذف کر دیا گیا۔", "تم حذف الدورة نهائياً."), "success");
